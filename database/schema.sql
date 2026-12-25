@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `grupos` (
   `numero_grupo` INT NOT NULL UNIQUE,
   `nome` VARCHAR(120) NOT NULL,
   `concurso` VARCHAR(80) NOT NULL DEFAULT 'Mega-Sena 2027',
-  `valor_cota` DECIMAL(10,2) NOT NULL DEFAULT 50.00,
+  `valor_cota` DECIMAL(10,2) NOT NULL DEFAULT 30.00,
   `max_participantes` INT NOT NULL DEFAULT 100,
   `participantes_ativos` INT NOT NULL DEFAULT 0,
   `status` ENUM('ABERTO', 'LOTADO', 'APOSTADO', 'FINALIZADO') NOT NULL DEFAULT 'ABERTO',
@@ -62,4 +62,4 @@ CREATE TABLE IF NOT EXISTS `pagamentos_pix` (
 
 -- Grupo inicial (Grupo 01)
 INSERT IGNORE INTO `grupos` (`numero_grupo`, `nome`, `concurso`, `valor_cota`, `max_participantes`, `status`)
-VALUES (1, 'Grupo 01 — Amigos do Robertinho', 'Mega-Sena 2027', 50.00, 100, 'ABERTO');
+VALUES (1, 'Grupo 01 — Amigos do Robertinho', 'Mega-Sena 2027', 30.00, 100, 'ABERTO');

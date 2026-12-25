@@ -217,6 +217,12 @@ p { margin: 0; }
 .btn.whatsapp:hover { background: #15803D; color: #FFFFFF; }
 
 .btn.peq { min-height: 40px; padding: 0 14px; font-size: 0.875rem; border-radius: 12px; }
+.btn.perigo {
+  background: var(--branco);
+  color: var(--vermelho);
+  border: 2px solid #F3C4BF;
+}
+.btn.perigo:hover { background: var(--vermelho-claro); color: var(--vermelho); }
 
 /* Progress Bar */
 .progresso-wrap {

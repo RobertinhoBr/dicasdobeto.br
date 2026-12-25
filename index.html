@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/img/roberto.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/app.css?v=2027.7">
 </head>
 <body>
   <div class="casca">
@@ -31,9 +31,19 @@
       <div class="card escuro pilha">
         <div class="linha-flex entre">
           <span class="selo escuro">🍀 Mega-Sena 2027</span>
-          <span id="hero-cota-valor" class="selo lima">Cota R$ 50,00</span>
+          <span id="hero-cota-valor" class="selo lima">Cota R$ 30,00</span>
         </div>
         <h1>Bolão Mega Sena dos amigos do Robertinho 2027</h1>
+        <div class="grade-2" style="background: rgba(200, 241, 53, 0.12); border: 1.5px solid var(--lima); border-radius: 14px; padding: 12px;">
+          <div class="pilha-p" style="gap: 2px;">
+            <span class="pequeno" style="color: #C9C5D6;">🏆 Prêmio Principal</span>
+            <strong style="color: var(--lima); font-size: 1.15rem;">R$ 1 Bilhão</strong>
+          </div>
+          <div class="pilha-p" style="gap: 2px;">
+            <span class="pequeno" style="color: #C9C5D6;">📅 Data do Sorteio</span>
+            <strong style="color: #FFFFFF; font-size: 1.05rem;">1 de jan de 2027</strong>
+          </div>
+        </div>
         <p class="muted">
           Sem planilha e sem cobrança no grupo. Cada amigo escolhe sua cota, paga via Pix com validação automática e acompanha os comprovantes em tempo real.
         </p>
@@ -128,6 +138,14 @@
 
         <form id="form-participar" class="pilha">
           <div class="campo">
+            <label for="inp-grupo-id">Escolha o grupo aberto *</label>
+            <div id="lista-grupos-abertos-escolha" class="pilha-p"></div>
+            <select id="inp-grupo-id" onchange="atualizarValoresCotaFormulario()" required>
+              <option value="">Carregando grupos abertos...</option>
+            </select>
+          </div>
+
+          <div class="campo">
             <label for="inp-nome">Nome completo ou apelido *</label>
             <input id="inp-nome" type="text" placeholder="Ex: João Silva" required minlength="2">
           </div>
@@ -146,11 +164,11 @@
           <div class="campo">
             <label for="inp-cotas">Quantidade de cotas</label>
             <select id="inp-cotas">
-              <option value="1">1 cota — R$ 50,00</option>
-              <option value="2">2 cotas — R$ 100,00</option>
-              <option value="3">3 cotas — R$ 150,00</option>
-              <option value="4">4 cotas — R$ 200,00</option>
-              <option value="5">5 cotas — R$ 250,00</option>
+              <option value="1">1 cota — R$ 30,00</option>
+              <option value="2">2 cotas — R$ 60,00</option>
+              <option value="3">3 cotas — R$ 90,00</option>
+              <option value="4">4 cotas — R$ 120,00</option>
+              <option value="5">5 cotas — R$ 150,00</option>
             </select>
           </div>
 
@@ -188,16 +206,33 @@
           </button>
         </div>
 
+        <div class="card pilha-p">
+          <h3>➕ Criar Novo Grupo</h3>
+          <form id="form-admin-novo-grupo" class="pilha-p">
+            <div class="campo">
+              <label for="adm-novo-grupo-nome">Nome do novo grupo</label>
+              <input id="adm-novo-grupo-nome" type="text" placeholder="Ex: Grupo VIP — Amigos do Robertinho" maxlength="120">
+            </div>
+            <div class="grade-2">
+              <div class="campo">
+                <label for="adm-novo-grupo-valor">Valor da cota (R$)</label>
+                <input id="adm-novo-grupo-valor" type="number" value="30" min="5" step="1">
+              </div>
+              <div class="campo">
+                <label for="adm-novo-grupo-max">Máx. usuários</label>
+                <input id="adm-novo-grupo-max" type="number" value="100" min="2" max="100">
+              </div>
+            </div>
+            <button type="submit" class="btn bloco">➕ Criar Grupo</button>
+          </form>
+        </div>
+
         <div class="card destaque-roxo pilha-p">
           <span class="pequeno"><strong>Validação automática ativa</strong></span>
           <p class="pequeno muted">
             Assim que você concluir o pagamento no banco, esta tela será atualizada automaticamente em segundos. TXID: <code id="pix-txid-label"></code>
           </p>
         </div>
-
-        <button id="btn-simular-pix" type="button" class="btn sec bloco" style="display: none;" onclick="simularPagamentoPix()">
-          ⚡ Simular Confirmação Pix (Modo Sandbox)
-        </button>
 
         <div id="pix-sucesso-box" class="card sucesso pilha" style="display: none;">
           <h3>✅ Pix Confirmado Automaticamente!</h3>
@@ -219,6 +254,27 @@
         <p class="pequeno muted">
           Transparência total para evitar dúvidas antes e depois do sorteio da Mega-Sena 2027.
         </p>
+
+        <div class="card pilha-p">
+          <h3>➕ Criar Novo Grupo</h3>
+          <form id="form-admin-novo-grupo" class="pilha-p">
+            <div class="campo">
+              <label for="adm-novo-grupo-nome">Nome do novo grupo</label>
+              <input id="adm-novo-grupo-nome" type="text" placeholder="Ex: Grupo VIP — Amigos do Robertinho" maxlength="120">
+            </div>
+            <div class="grade-2">
+              <div class="campo">
+                <label for="adm-novo-grupo-valor">Valor da cota (R$)</label>
+                <input id="adm-novo-grupo-valor" type="number" value="30" min="5" step="1">
+              </div>
+              <div class="campo">
+                <label for="adm-novo-grupo-max">Máx. usuários</label>
+                <input id="adm-novo-grupo-max" type="number" value="100" min="2" max="100">
+              </div>
+            </div>
+            <button type="submit" class="btn bloco">➕ Criar Grupo</button>
+          </form>
+        </div>
 
         <div class="card destaque-roxo pilha-p">
           <h3>1. Limite de 100 usuários por grupo</h3>
@@ -256,7 +312,7 @@
         <h3>🧮 Simulador de Divisão de Prêmio</h3>
         <div class="campo">
           <label for="sim-premio">Prêmio líquido estimado (R$)</label>
-          <input id="sim-premio" type="number" value="500000000" step="1000000" oninput="calcularSimulador()">
+          <input id="sim-premio" type="number" value="1000000000" step="1000000" oninput="calcularSimulador()">
         </div>
         <div class="grade-2">
           <div class="campo">
@@ -268,6 +324,27 @@
             <input id="sim-minhas-cotas" type="number" value="1" min="1" max="20" oninput="calcularSimulador()">
           </div>
         </div>
+        <div class="card pilha-p">
+          <h3>➕ Criar Novo Grupo</h3>
+          <form id="form-admin-novo-grupo" class="pilha-p">
+            <div class="campo">
+              <label for="adm-novo-grupo-nome">Nome do novo grupo</label>
+              <input id="adm-novo-grupo-nome" type="text" placeholder="Ex: Grupo VIP — Amigos do Robertinho" maxlength="120">
+            </div>
+            <div class="grade-2">
+              <div class="campo">
+                <label for="adm-novo-grupo-valor">Valor da cota (R$)</label>
+                <input id="adm-novo-grupo-valor" type="number" value="30" min="5" step="1">
+              </div>
+              <div class="campo">
+                <label for="adm-novo-grupo-max">Máx. usuários</label>
+                <input id="adm-novo-grupo-max" type="number" value="100" min="2" max="100">
+              </div>
+            </div>
+            <button type="submit" class="btn bloco">➕ Criar Grupo</button>
+          </form>
+        </div>
+
         <div class="card destaque-roxo pilha-p">
           <span class="pequeno muted">Sua parte estimada (líquida da Caixa):</span>
           <h2 id="sim-resultado">R$ 5.000.000,00</h2>
@@ -288,7 +365,7 @@
         <p class="pequeno muted">Digite o PIN de administrador para publicar jogos, enviar foto do bilhete da Caixa e baixar o dossiê fiscal.</p>
         <div class="campo">
           <label for="inp-admin-pin">PIN do Organizador</label>
-          <input id="inp-admin-pin" type="password" placeholder="PIN (padrão: 2027)">
+          <input id="inp-admin-pin" type="password" placeholder="Digite o PIN do administrador">
         </div>
         <button class="btn bloco" onclick="entrarAdmin()">Entrar no Painel</button>
       </div>
@@ -302,7 +379,28 @@
         <form id="form-admin-grupo" class="pilha">
           <div class="campo">
             <label for="adm-grupo-id">Selecionar Grupo</label>
-            <select id="adm-grupo-id"></select>
+            <select id="adm-grupo-id" onchange="preencherCamposGrupoAdmin()"></select>
+          </div>
+
+          <div class="campo">
+            <label for="adm-grupo-nome">Nome do Grupo</label>
+            <input id="adm-grupo-nome" type="text" placeholder="Ex: Grupo 01 — Turma do Robertinho" maxlength="120">
+          </div>
+
+          <div class="campo">
+            <label for="adm-grupo-concurso">Concurso / Descrição</label>
+            <input id="adm-grupo-concurso" type="text" placeholder="Ex: Mega-Sena 2027" maxlength="80">
+          </div>
+
+          <div class="grade-2">
+            <div class="campo">
+              <label for="adm-grupo-valor">Valor da Cota (R$)</label>
+              <input id="adm-grupo-valor" type="number" min="1" step="0.01" placeholder="30.00">
+            </div>
+            <div class="campo">
+              <label for="adm-grupo-max">Máx. usuários</label>
+              <input id="adm-grupo-max" type="number" min="2" max="100" placeholder="100">
+            </div>
           </div>
 
           <div class="campo">
@@ -331,6 +429,44 @@
         <button type="button" class="btn sec bloco" onclick="baixarDossieCsv()">
           📄 Baixar Dossiê Tributário (CSV)
         </button>
+
+        <div class="card pilha-p">
+          <h3>➕ Criar Novo Grupo</h3>
+          <form id="form-admin-novo-grupo" class="pilha-p">
+            <div class="campo">
+              <label for="adm-novo-grupo-nome">Nome do novo grupo</label>
+              <input id="adm-novo-grupo-nome" type="text" placeholder="Ex: Grupo VIP — Amigos do Robertinho" maxlength="120">
+            </div>
+            <div class="grade-2">
+              <div class="campo">
+                <label for="adm-novo-grupo-valor">Valor da cota (R$)</label>
+                <input id="adm-novo-grupo-valor" type="number" value="30" min="5" step="1">
+              </div>
+              <div class="campo">
+                <label for="adm-novo-grupo-max">Máx. usuários</label>
+                <input id="adm-novo-grupo-max" type="number" value="100" min="2" max="100">
+              </div>
+            </div>
+            <button type="submit" class="btn bloco">➕ Criar Grupo</button>
+          </form>
+        </div>
+
+        <div class="card destaque-roxo pilha-p">
+          <h3>⚡ Confirmar Pix Pendente (Sandbox / Manual)</h3>
+          <p class="pequeno muted">Selecione uma reserva aguardando Pix para confirmar o pagamento manualmente.</p>
+          <div class="campo">
+            <label for="adm-pix-pendente">Participante com Pix pendente</label>
+            <select id="adm-pix-pendente">
+              <option value="">Carregando pendentes...</option>
+            </select>
+          </div>
+          <button id="btn-admin-simular-pix" type="button" class="btn sec bloco" onclick="simularPagamentoPixAdmin()">
+            ⚡ Confirmar / Simular Pix Selecionado
+          </button>
+          <button id="btn-admin-apagar-pix" type="button" class="btn perigo bloco" onclick="apagarCotaPendenteAdmin()">
+            🗑️ Apagar Cota Pendente Selecionada
+          </button>
+        </div>
       </div>
     </section>
   </div>
@@ -362,6 +498,6 @@
   </nav>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
-  <script src="/js/app.js"></script>
+  <script src="/js/app.js?v=2027.7"></script>
 </body>
 </html>

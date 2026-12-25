@@ -12,7 +12,7 @@ use App\Services\PixService;
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Headers: Content-Type, x-admin-pin, x-webhook-secret');
-header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
@@ -53,7 +53,7 @@ function envVal(string $key, string $default = ''): string
 function getAppConfig(): array
 {
     return [
-        'valorCota' => (float) envVal('VALOR_COTA', '50'),
+        'valorCota' => (float) envVal('VALOR_COTA', '30'),
         'maxParticipantes' => (int) envVal('MAX_PARTICIPANTES_GRUPO', '100'),
         'pixChave' => envVal('PIX_CHAVE', '+5521984445936'),
         'pixChaveExibicao' => envVal('PIX_CHAVE_EXIBICAO', '(21) 98444-5936'),
@@ -173,7 +173,7 @@ function jsonOut(array $data, int $code = 200): void
 function requireAdminPin(): void
 {
     $pin = $_SERVER['HTTP_X_ADMIN_PIN'] ?? ($_GET['pin'] ?? '');
-    if ($pin === '' || $pin !== envVal('ADMIN_PIN', '2027')) {
+    if ($pin === '' || $pin !== envVal('ADMIN_PIN', '667301')) {
         jsonOut(['error' => 'PIN de administrador inválido.'], 401);
     }
 }
@@ -224,6 +224,7 @@ try {
                     'quantidade_cotas' => (int) $p['quantidade_cotas'],
                     'valor_total' => (float) $p['valor_total'],
                     'status_pagamento' => $p['status_pagamento'],
+                    'txid' => $p['txid'],
                     'pago_em' => $p['pago_em']
                 ];
             }
@@ -293,6 +294,7 @@ try {
         $phoneDigits = preg_replace('/\D/', '', (string) ($body['whatsapp'] ?? '')) ?? '';
         $cpfParcial = trim((string) ($body['cpfParcial'] ?? ''));
         $cotas = max(1, min(10, (int) ($body['quantidadeCotas'] ?? 1)));
+        $grupoId = isset($body['grupoId']) && (int) $body['grupoId'] > 0 ? (int) $body['grupoId'] : null;
         $termoAceito = !empty($body['termoAceito']);
 
         if (mb_strlen($nome) < 2) {
@@ -310,10 +312,24 @@ try {
         $pdo->beginTransaction();
 
         try {
-            $stmt = $pdo->query(
-                "SELECT * FROM grupos WHERE status = 'ABERTO' AND participantes_ativos < max_participantes ORDER BY numero_grupo ASC LIMIT 1 FOR UPDATE"
-            );
-            $grupo = $stmt->fetch();
+            if ($grupoId !== null) {
+                $stmt = $pdo->prepare('SELECT * FROM grupos WHERE id = ? FOR UPDATE');
+                $stmt->execute([$grupoId]);
+                $grupo = $stmt->fetch();
+                if (!$grupo) {
+                    $pdo->rollBack();
+                    jsonOut(['error' => 'Grupo selecionado não encontrado.'], 404);
+                }
+                if ($grupo['status'] !== 'ABERTO' || (int) $grupo['participantes_ativos'] >= (int) $grupo['max_participantes']) {
+                    $pdo->rollBack();
+                    jsonOut(['error' => 'Este grupo já está lotado ou fechado. Escolha outro grupo aberto.'], 400);
+                }
+            } else {
+                $stmt = $pdo->query(
+                    "SELECT * FROM grupos WHERE status = 'ABERTO' AND participantes_ativos < max_participantes ORDER BY numero_grupo ASC LIMIT 1 FOR UPDATE"
+                );
+                $grupo = $stmt->fetch();
+            }
 
             if (!$grupo) {
                 $pdo->exec("UPDATE grupos SET status = 'LOTADO', fechado_em = NOW() WHERE status = 'ABERTO' AND participantes_ativos >= max_participantes");
@@ -331,7 +347,10 @@ try {
                 $grupo = $stmtNew->fetch();
             }
 
-            $numeroCota = (int) $grupo['participantes_ativos'] + 1;
+            $stmtMaxCota = $pdo->prepare('SELECT COALESCE(MAX(numero_cota), 0) FROM participantes WHERE grupo_id = ? FOR UPDATE');
+            $stmtMaxCota->execute([$grupo['id']]);
+            $numeroCota = ((int) $stmtMaxCota->fetchColumn()) + 1;
+            $novoTotalAtivos = (int) $grupo['participantes_ativos'] + 1;
             $valorTotal = (float) $grupo['valor_cota'] * $cotas;
             $txid = PixService::generateTxid((int) $grupo['numero_grupo'], $numeroCota);
 
@@ -367,9 +386,9 @@ try {
             $insPix->execute([$partId, $grupo['id'], $txid, $valorTotal, $brCode, $cfg['pixProvider']]);
 
             $novoGrupoCriado = null;
-            if ($numeroCota >= (int) $grupo['max_participantes']) {
+            if ($novoTotalAtivos >= (int) $grupo['max_participantes']) {
                 $upd = $pdo->prepare("UPDATE grupos SET participantes_ativos = ?, status = 'LOTADO', fechado_em = NOW() WHERE id = ?");
-                $upd->execute([$numeroCota, $grupo['id']]);
+                $upd->execute([$novoTotalAtivos, $grupo['id']]);
 
                 $nextNum = (int) $grupo['numero_grupo'] + 1;
                 $chk = $pdo->prepare('SELECT id FROM grupos WHERE numero_grupo = ?');
@@ -385,7 +404,7 @@ try {
                 }
             } else {
                 $upd = $pdo->prepare('UPDATE grupos SET participantes_ativos = ? WHERE id = ?');
-                $upd->execute([$numeroCota, $grupo['id']]);
+                $upd->execute([$novoTotalAtivos, $grupo['id']]);
             }
 
             $pdo->commit();
@@ -441,8 +460,11 @@ try {
         $isSim = isset($mSim[1]);
         $provider = envVal('PIX_PROVIDER', 'sandbox');
 
-        if ($isSim && $provider !== 'sandbox') {
-            jsonOut(['error' => 'Simulação desabilitada em produção.'], 403);
+        if ($isSim) {
+            requireAdminPin();
+            if ($provider !== 'sandbox') {
+                jsonOut(['error' => 'Simulação desabilitada em produção.'], 403);
+            }
         }
 
         if (!$isSim && $provider !== 'sandbox') {
@@ -507,6 +529,44 @@ try {
         jsonOut(['ok' => true, 'confirmados' => $confirmados]);
     }
 
+    // POST /api/admin/grupos (criar novo grupo)
+    if ($method === 'POST' && $route === '/admin/grupos') {
+        requireAdminPin();
+        $body = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
+        $cfg = getAppConfig();
+        $valor = isset($body['valorCota']) && (float) $body['valorCota'] > 0 ? (float) $body['valorCota'] : $cfg['valorCota'];
+        $maxPart = isset($body['maxParticipantes']) && (int) $body['maxParticipantes'] > 0 ? min(100, (int) $body['maxParticipantes']) : $cfg['maxParticipantes'];
+
+        $pdo = getPdo();
+        $pdo->beginTransaction();
+        try {
+            $maxNum = (int) $pdo->query('SELECT COALESCE(MAX(numero_grupo), 0) FROM grupos FOR UPDATE')->fetchColumn();
+            $nextNum = $maxNum + 1;
+            $nomeInput = trim((string) ($body['nome'] ?? ''));
+            $nomeFinal = $nomeInput !== '' ? mb_substr($nomeInput, 0, 120) : ('Grupo ' . str_pad((string) $nextNum, 2, '0', STR_PAD_LEFT) . ' — Amigos do Robertinho');
+
+            $ins = $pdo->prepare(
+                "INSERT INTO grupos (numero_grupo, nome, concurso, valor_cota, max_participantes, participantes_ativos, status)
+                 VALUES (?, ?, 'Mega-Sena 2027', ?, ?, 0, 'ABERTO')"
+            );
+            $ins->execute([$nextNum, $nomeFinal, $valor, $maxPart]);
+            $newId = (int) $pdo->lastInsertId();
+            $pdo->commit();
+
+            jsonOut(['ok' => true, 'grupo' => [
+                'id' => $newId,
+                'numero_grupo' => $nextNum,
+                'nome' => $nomeFinal,
+                'valor_cota' => $valor,
+                'max_participantes' => $maxPart,
+                'status' => 'ABERTO'
+            ]], 201);
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
     // POST /api/admin/grupo/{id}
     if ($method === 'POST' && preg_match('#^/admin/grupo/(\d+)$#', $route, $mAdm)) {
         requireAdminPin();
@@ -515,6 +575,26 @@ try {
 
         $fields = [];
         $params = [];
+
+        if (isset($_POST['nome']) && trim((string) $_POST['nome']) !== '') {
+            $fields[] = 'nome = ?';
+            $params[] = mb_substr(trim((string) $_POST['nome']), 0, 120);
+        }
+
+        if (isset($_POST['concurso']) && trim((string) $_POST['concurso']) !== '') {
+            $fields[] = 'concurso = ?';
+            $params[] = mb_substr(trim((string) $_POST['concurso']), 0, 80);
+        }
+
+        if (isset($_POST['valorCota']) && (float) $_POST['valorCota'] > 0) {
+            $fields[] = 'valor_cota = ?';
+            $params[] = (float) $_POST['valorCota'];
+        }
+
+        if (isset($_POST['maxParticipantes']) && (int) $_POST['maxParticipantes'] > 0) {
+            $fields[] = 'max_participantes = ?';
+            $params[] = min(100, (int) $_POST['maxParticipantes']);
+        }
 
         if (isset($_POST['dezenas']) && $_POST['dezenas'] !== '') {
             $decoded = json_decode($_POST['dezenas'], true);
@@ -550,6 +630,51 @@ try {
         }
 
         jsonOut(['ok' => true, 'comprovanteUrl' => $comprovanteUrl]);
+    }
+
+    // DELETE /api/admin/participante/{id}
+    if ($method === 'DELETE' && preg_match('#^/admin/participante/(\d+)$#', $route, $mDel)) {
+        requireAdminPin();
+        $partId = (int) $mDel[1];
+        $pdo = getPdo();
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT p.*, g.max_participantes, g.status AS grupo_status
+                 FROM participantes p
+                 JOIN grupos g ON g.id = p.grupo_id
+                 WHERE p.id = ? FOR UPDATE"
+            );
+            $stmt->execute([$partId]);
+            $part = $stmt->fetch();
+            if (!$part) {
+                $pdo->rollBack();
+                jsonOut(['error' => 'Participante não encontrado.'], 404);
+            }
+            if ($part['status_pagamento'] !== 'PENDENTE') {
+                $pdo->rollBack();
+                jsonOut(['error' => 'Somente cotas pendentes podem ser apagadas.'], 400);
+            }
+
+            $pdo->prepare('DELETE FROM pagamentos_pix WHERE participante_id = ?')->execute([$partId]);
+            $pdo->prepare('DELETE FROM participantes WHERE id = ?')->execute([$partId]);
+
+            $cStmt = $pdo->prepare("SELECT COUNT(*) FROM participantes WHERE grupo_id = ? AND status_pagamento IN ('PENDENTE', 'PAGO')");
+            $cStmt->execute([$part['grupo_id']]);
+            $ativos = (int) $cStmt->fetchColumn();
+            $novoStatusGrupo = ($part['grupo_status'] === 'LOTADO' && $ativos < (int) $part['max_participantes'])
+                ? 'ABERTO'
+                : $part['grupo_status'];
+
+            $pdo->prepare("UPDATE grupos SET participantes_ativos = ?, status = ?, fechado_em = IF(? = 'ABERTO', NULL, fechado_em) WHERE id = ?")
+                ->execute([$ativos, $novoStatusGrupo, $novoStatusGrupo, $part['grupo_id']]);
+
+            $pdo->commit();
+            jsonOut(['ok' => true, 'id' => $partId, 'nome' => $part['nome'], 'numeroCota' => (int) $part['numero_cota']]);
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
     }
 
     // GET /api/admin/dossie/{id}

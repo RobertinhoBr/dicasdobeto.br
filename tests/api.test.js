@@ -92,7 +92,7 @@ async function runTests() {
     assert.strictEqual(user101.status, 201);
     assert.strictEqual(user101.data.numeroGrupo, 2);
     assert.strictEqual(user101.data.numeroCota, 1);
-    assert.strictEqual(user101.data.valorTotal, 100);
+    assert.strictEqual(user101.data.valorTotal, 60);
     console.log('✓ 101º usuário alocado automaticamente no Grupo 2 (cota #1) OK');
 
     // 5. Webhook Pix automático
@@ -109,22 +109,59 @@ async function runTests() {
     assert.strictEqual(pixStatus.data.endToEndId, 'E1234567890TEST');
     console.log('✓ Webhook Pix automático e consulta de status OK');
 
-    // 6. Admin: atualizar dezenas e exportar dossiê CSV
+    // 6. Admin: atualizar nome/dezenas e exportar dossiê CSV
     const admUpdate = await request(
       port,
       'POST',
       '/api/admin/grupo/1',
-      { status: 'APOSTADO', dezenas: [['04', '12', '23', '37', '49', '58']] },
-      { 'x-admin-pin': process.env.ADMIN_PIN || '2027' }
+      { nome: 'Grupo 01 — Turma VIP', concurso: 'Mega-Sena 01/01/2027', valorCota: 30, maxParticipantes: 100, status: 'APOSTADO', dezenas: [['04', '12', '23', '37', '49', '58']] },
+      { 'x-admin-pin': process.env.ADMIN_PIN || '667301' }
     );
     assert.strictEqual(admUpdate.status, 200);
 
+    const newGroup = await request(
+      port,
+      'POST',
+      '/api/admin/grupos',
+      { nome: 'Grupo Extra 2027', valorCota: 30, maxParticipantes: 100 },
+      { 'x-admin-pin': process.env.ADMIN_PIN || '667301' }
+    );
+    assert.strictEqual(newGroup.status, 201);
+    assert.strictEqual(newGroup.data.grupo.nome, 'Grupo Extra 2027');
+    console.log('✓ Criação e renomeação de grupos via Admin OK');
+
+    // 6b. Participante escolhendo grupo específico ao pagar
+    const chosenGroupRes = await request(port, 'POST', '/api/participar', {
+      grupoId: newGroup.data.grupo.id,
+      nome: 'Amigo Escolheu Grupo',
+      whatsapp: '21988887777',
+      quantidadeCotas: 1,
+      termoAceito: true
+    });
+    assert.strictEqual(chosenGroupRes.status, 201);
+    assert.strictEqual(chosenGroupRes.data.grupoId, newGroup.data.grupo.id);
+    assert.strictEqual(chosenGroupRes.data.nomeGrupo, 'Grupo Extra 2027');
+    console.log('✓ Escolha de grupo pelo usuário ao pagar OK');
+
     const csv = await request(port, 'GET', '/api/admin/dossie/1?format=csv', null, {
-      'x-admin-pin': process.env.ADMIN_PIN || '2027'
+      'x-admin-pin': process.env.ADMIN_PIN || '667301'
     });
     assert.strictEqual(csv.status, 200);
     assert.ok(csv.data.includes('Amigo 1'));
     console.log('✓ Painel Admin e Dossiê CSV OK');
+
+    // 7. Admin: apagar cota pendente e bloquear exclusão de cota paga
+    const delPaid = await request(port, 'DELETE', '/api/admin/participante/1', null, {
+      'x-admin-pin': process.env.ADMIN_PIN || '667301'
+    });
+    assert.strictEqual(delPaid.status, 400);
+
+    const delPending = await request(port, 'DELETE', '/api/admin/participante/2', null, {
+      'x-admin-pin': process.env.ADMIN_PIN || '667301'
+    });
+    assert.strictEqual(delPending.status, 200);
+    assert.strictEqual(delPending.data.ok, true);
+    console.log('✓ Exclusão de cota pendente (e bloqueio de cota paga) OK');
 
     console.log('\nTodos os testes passaram com sucesso!');
   } finally {

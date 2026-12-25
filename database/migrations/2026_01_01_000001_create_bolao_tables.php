@@ -12,7 +12,7 @@ return new class extends Migration {
             $table->integer('numero_grupo')->unique();
             $table->string('nome', 120);
             $table->string('concurso', 80)->default('Mega-Sena 2027');
-            $table->decimal('valor_cota', 10, 2)->default(50.00);
+            $table->decimal('valor_cota', 10, 2)->default(30.00);
             $table->integer('max_participantes')->default(100);
             $table->integer('participantes_ativos')->default(0);
             $table->enum('status', ['ABERTO', 'LOTADO', 'APOSTADO', 'FINALIZADO'])->default('ABERTO');

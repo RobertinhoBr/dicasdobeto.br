@@ -18,7 +18,7 @@ function withLocalLock(fn) {
 
 function getConfig() {
   return {
-    valorCota: Number(process.env.VALOR_COTA || 50),
+    valorCota: Number(process.env.VALOR_COTA || 30),
     maxParticipantes: Number(process.env.MAX_PARTICIPANTES_GRUPO || 100),
     pixChave: process.env.PIX_CHAVE || '+5521984445936',
     pixChaveExibicao: process.env.PIX_CHAVE_EXIBICAO || '(21) 98444-5936',
@@ -205,6 +205,7 @@ async function getDashboardData() {
           quantidade_cotas: p.quantidade_cotas,
           valor_total: Number(p.valor_total),
           status_pagamento: p.status_pagamento,
+          txid: p.txid,
           pago_em: p.pago_em
         }));
       const pagos = parts.filter((p) => p.status_pagamento === 'PAGO').length;
@@ -331,7 +332,7 @@ async function getDashboardData() {
  * Reserva uma participação no grupo aberto atual (máximo 100 usuários/cotas por grupo).
  * Se o grupo atingir 100 participantes, fecha o grupo e cria automaticamente o próximo grupo.
  */
-async function reserveParticipation({ nome, whatsapp, cpfParcial, quantidadeCotas = 1 }) {
+async function reserveParticipation({ nome, whatsapp, cpfParcial, quantidadeCotas = 1, grupoId = null }) {
   const cfg = getConfig();
   const cotas = Math.max(1, Math.min(10, Number(quantidadeCotas) || 1));
 
@@ -340,16 +341,33 @@ async function reserveParticipation({ nome, whatsapp, cpfParcial, quantidadeCota
     try {
       await conn.beginTransaction();
 
-      // Busca grupo aberto com vaga (< max_participantes) bloqueando para escrita
-      const [openRows] = await conn.query(
-        `SELECT * FROM grupos
-         WHERE status = 'ABERTO' AND participantes_ativos < max_participantes
-         ORDER BY numero_grupo ASC
-         LIMIT 1
-         FOR UPDATE`
-      );
-
-      let grupo = openRows[0];
+      let grupo;
+      if (grupoId) {
+        const [chosenRows] = await conn.query('SELECT * FROM grupos WHERE id = ? FOR UPDATE', [Number(grupoId)]);
+        grupo = chosenRows[0];
+        if (!grupo) {
+          await conn.rollback();
+          const err = new Error('Grupo selecionado não encontrado.');
+          err.statusCode = 404;
+          throw err;
+        }
+        if (grupo.status !== 'ABERTO' || Number(grupo.participantes_ativos) >= Number(grupo.max_participantes)) {
+          await conn.rollback();
+          const err = new Error('Este grupo já está lotado ou fechado. Escolha outro grupo aberto.');
+          err.statusCode = 400;
+          throw err;
+        }
+      } else {
+        // Busca grupo aberto com vaga (< max_participantes) bloqueando para escrita
+        const [openRows] = await conn.query(
+          `SELECT * FROM grupos
+           WHERE status = 'ABERTO' AND participantes_ativos < max_participantes
+           ORDER BY numero_grupo ASC
+           LIMIT 1
+           FOR UPDATE`
+        );
+        grupo = openRows[0];
+      }
 
       if (!grupo) {
         // Fecha qualquer grupo ABERTO que já esteja cheio e cria o próximo grupo automaticamente
@@ -368,7 +386,12 @@ async function reserveParticipation({ nome, whatsapp, cpfParcial, quantidadeCota
         grupo = newRows[0];
       }
 
-      const numeroCota = Number(grupo.participantes_ativos) + 1;
+      const [maxCotaRows] = await conn.query(
+        'SELECT COALESCE(MAX(numero_cota), 0) AS maxCota FROM participantes WHERE grupo_id = ? FOR UPDATE',
+        [grupo.id]
+      );
+      const numeroCota = Number(maxCotaRows[0].maxCota) + 1;
+      const novoTotalAtivos = Number(grupo.participantes_ativos) + 1;
       const valorTotal = Number(grupo.valor_cota) * cotas;
       const txid = generateTxid(grupo.numero_grupo, numeroCota);
 
@@ -394,7 +417,7 @@ async function reserveParticipation({ nome, whatsapp, cpfParcial, quantidadeCota
         [partIns.insertId, grupo.id, txid, valorTotal, brCode, cfg.pixProvider]
       );
 
-      const novoTotal = numeroCota;
+      const novoTotal = novoTotalAtivos;
       let novoGrupoCriado = null;
 
       if (novoTotal >= Number(grupo.max_participantes)) {
@@ -441,10 +464,25 @@ async function reserveParticipation({ nome, whatsapp, cpfParcial, quantidadeCota
 
   return withLocalLock(() => {
     const store = readLocalStore();
-    let grupo = store.grupos
-      .slice()
-      .sort((a, b) => a.numero_grupo - b.numero_grupo)
-      .find((g) => g.status === 'ABERTO' && g.participantes_ativos < g.max_participantes);
+    let grupo;
+    if (grupoId) {
+      grupo = store.grupos.find((g) => g.id === Number(grupoId));
+      if (!grupo) {
+        const err = new Error('Grupo selecionado não encontrado.');
+        err.statusCode = 404;
+        throw err;
+      }
+      if (grupo.status !== 'ABERTO' || grupo.participantes_ativos >= grupo.max_participantes) {
+        const err = new Error('Este grupo já está lotado ou fechado. Escolha outro grupo aberto.');
+        err.statusCode = 400;
+        throw err;
+      }
+    } else {
+      grupo = store.grupos
+        .slice()
+        .sort((a, b) => a.numero_grupo - b.numero_grupo)
+        .find((g) => g.status === 'ABERTO' && g.participantes_ativos < g.max_participantes);
+    }
 
     if (!grupo) {
       store.grupos.forEach((g) => {
@@ -472,7 +510,11 @@ async function reserveParticipation({ nome, whatsapp, cpfParcial, quantidadeCota
       store.grupos.push(grupo);
     }
 
-    const numeroCota = Number(grupo.participantes_ativos) + 1;
+    const maxCota = store.participantes
+      .filter((p) => p.grupo_id === grupo.id)
+      .reduce((m, p) => Math.max(m, Number(p.numero_cota || 0)), 0);
+    const numeroCota = maxCota + 1;
+    const novoTotalAtivos = Number(grupo.participantes_ativos) + 1;
     const valorTotal = Number(grupo.valor_cota) * cotas;
     const txid = generateTxid(grupo.numero_grupo, numeroCota);
 
@@ -518,7 +560,7 @@ async function reserveParticipation({ nome, whatsapp, cpfParcial, quantidadeCota
       confirmado_em: null
     });
 
-    grupo.participantes_ativos = numeroCota;
+    grupo.participantes_ativos = novoTotalAtivos;
     let novoGrupoCriado = null;
 
     if (grupo.participantes_ativos >= grupo.max_participantes) {
@@ -693,11 +735,27 @@ async function getPixStatus(txid) {
   });
 }
 
-async function updateGroupAdmin(grupoId, { dezenas, comprovanteUrl, status }) {
+async function updateGroupAdmin(grupoId, { nome, concurso, valorCota, maxParticipantes, dezenas, comprovanteUrl, status }) {
   const idNum = Number(grupoId);
   if (dbMode === 'mysql') {
     const fields = [];
     const params = [];
+    if (nome !== undefined && String(nome).trim() !== '') {
+      fields.push('nome = ?');
+      params.push(String(nome).trim().slice(0, 120));
+    }
+    if (concurso !== undefined && String(concurso).trim() !== '') {
+      fields.push('concurso = ?');
+      params.push(String(concurso).trim().slice(0, 80));
+    }
+    if (valorCota !== undefined && Number(valorCota) > 0) {
+      fields.push('valor_cota = ?');
+      params.push(Number(valorCota));
+    }
+    if (maxParticipantes !== undefined && Number(maxParticipantes) > 0) {
+      fields.push('max_participantes = ?');
+      params.push(Math.min(100, Number(maxParticipantes)));
+    }
     if (dezenas !== undefined) {
       fields.push('dezenas_json = ?');
       params.push(JSON.stringify(dezenas));
@@ -720,6 +778,12 @@ async function updateGroupAdmin(grupoId, { dezenas, comprovanteUrl, status }) {
     const store = readLocalStore();
     const g = store.grupos.find((item) => item.id === idNum);
     if (!g) return false;
+    if (nome !== undefined && String(nome).trim() !== '') g.nome = String(nome).trim().slice(0, 120);
+    if (concurso !== undefined && String(concurso).trim() !== '') g.concurso = String(concurso).trim().slice(0, 80);
+    if (valorCota !== undefined && Number(valorCota) > 0) g.valor_cota = Number(valorCota);
+    if (maxParticipantes !== undefined && Number(maxParticipantes) > 0) {
+      g.max_participantes = Math.min(100, Number(maxParticipantes));
+    }
     if (dezenas !== undefined) g.dezenas_json = JSON.stringify(dezenas);
     if (comprovanteUrl !== undefined) g.comprovante_url = comprovanteUrl;
     if (status !== undefined) g.status = status;
@@ -752,6 +816,135 @@ async function getDossier(grupoId) {
   });
 }
 
+async function deletePendingParticipant(participanteId) {
+  const idNum = Number(participanteId);
+  if (dbMode === 'mysql') {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [rows] = await conn.query(
+        `SELECT p.*, g.max_participantes, g.status AS grupo_status
+         FROM participantes p
+         JOIN grupos g ON g.id = p.grupo_id
+         WHERE p.id = ?
+         FOR UPDATE`,
+        [idNum]
+      );
+      if (rows.length === 0) {
+        await conn.rollback();
+        return { error: 'Participante não encontrado.', statusCode: 404 };
+      }
+      const part = rows[0];
+      if (part.status_pagamento !== 'PENDENTE') {
+        await conn.rollback();
+        return { error: 'Somente cotas pendentes podem ser apagadas.', statusCode: 400 };
+      }
+
+      await conn.query('DELETE FROM pagamentos_pix WHERE participante_id = ?', [idNum]);
+      await conn.query('DELETE FROM participantes WHERE id = ?', [idNum]);
+
+      const [countRows] = await conn.query(
+        `SELECT COUNT(*) AS total FROM participantes WHERE grupo_id = ? AND status_pagamento IN ('PENDENTE', 'PAGO')`,
+        [part.grupo_id]
+      );
+      const ativos = Number(countRows[0].total);
+      const novoStatusGrupo =
+        part.grupo_status === 'LOTADO' && ativos < Number(part.max_participantes) ? 'ABERTO' : part.grupo_status;
+
+      await conn.query(
+        'UPDATE grupos SET participantes_ativos = ?, status = ?, fechado_em = IF(? = "ABERTO", NULL, fechado_em) WHERE id = ?',
+        [ativos, novoStatusGrupo, novoStatusGrupo, part.grupo_id]
+      );
+
+      await conn.commit();
+      return { ok: true, id: idNum, nome: part.nome, numeroCota: part.numero_cota, grupoId: part.grupo_id };
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
+  return withLocalLock(() => {
+    const store = readLocalStore();
+    const idx = store.participantes.findIndex((p) => p.id === idNum);
+    if (idx === -1) return { error: 'Participante não encontrado.', statusCode: 404 };
+    const part = store.participantes[idx];
+    if (part.status_pagamento !== 'PENDENTE') {
+      return { error: 'Somente cotas pendentes podem ser apagadas.', statusCode: 400 };
+    }
+
+    store.participantes.splice(idx, 1);
+    store.pagamentos_pix = store.pagamentos_pix.filter((px) => px.participante_id !== idNum);
+
+    const grupo = store.grupos.find((g) => g.id === part.grupo_id);
+    if (grupo) {
+      grupo.participantes_ativos = store.participantes.filter(
+        (p) => p.grupo_id === grupo.id && (p.status_pagamento === 'PENDENTE' || p.status_pagamento === 'PAGO')
+      ).length;
+      if (grupo.status === 'LOTADO' && grupo.participantes_ativos < grupo.max_participantes) {
+        grupo.status = 'ABERTO';
+        grupo.fechado_em = null;
+      }
+    }
+
+    writeLocalStore(store);
+    return { ok: true, id: idNum, nome: part.nome, numeroCota: part.numero_cota, grupoId: part.grupo_id };
+  });
+}
+
+async function createGroupAdmin({ nome, valorCota, maxParticipantes }) {
+  const cfg = getConfig();
+  const valor = Number(valorCota) > 0 ? Number(valorCota) : cfg.valorCota;
+  const maxPart = Number(maxParticipantes) > 0 ? Math.min(100, Number(maxParticipantes)) : cfg.maxParticipantes;
+
+  if (dbMode === 'mysql') {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [maxRows] = await conn.query('SELECT COALESCE(MAX(numero_grupo), 0) AS maxNum FROM grupos FOR UPDATE');
+      const nextNum = Number(maxRows[0].maxNum) + 1;
+      const nomeFinal = nome && String(nome).trim() ? String(nome).trim().slice(0, 120) : formatGroupName(nextNum);
+      const [ins] = await conn.query(
+        `INSERT INTO grupos (numero_grupo, nome, concurso, valor_cota, max_participantes, participantes_ativos, status)
+         VALUES (?, ?, 'Mega-Sena 2027', ?, ?, 0, 'ABERTO')`,
+        [nextNum, nomeFinal, valor, maxPart]
+      );
+      await conn.commit();
+      return { id: ins.insertId, numero_grupo: nextNum, nome: nomeFinal, valor_cota: valor, max_participantes: maxPart, status: 'ABERTO' };
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
+  return withLocalLock(() => {
+    const store = readLocalStore();
+    const nextNum = store.grupos.reduce((m, g) => Math.max(m, g.numero_grupo), 0) + 1;
+    const nomeFinal = nome && String(nome).trim() ? String(nome).trim().slice(0, 120) : formatGroupName(nextNum);
+    const novo = {
+      id: store.nextGroupId++,
+      numero_grupo: nextNum,
+      nome: nomeFinal,
+      concurso: 'Mega-Sena 2027',
+      valor_cota: valor,
+      max_participantes: maxPart,
+      participantes_ativos: 0,
+      status: 'ABERTO',
+      comprovante_url: null,
+      dezenas_json: null,
+      criado_em: new Date().toISOString(),
+      fechado_em: null
+    };
+    store.grupos.push(novo);
+    writeLocalStore(store);
+    return novo;
+  });
+}
+
 module.exports = {
   initDb,
   getDbMode,
@@ -761,5 +954,7 @@ module.exports = {
   confirmPixPayment,
   getPixStatus,
   updateGroupAdmin,
-  getDossier
+  createGroupAdmin,
+  getDossier,
+  deletePendingParticipant
 };

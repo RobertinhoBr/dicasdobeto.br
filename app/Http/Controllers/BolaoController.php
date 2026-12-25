@@ -39,6 +39,7 @@ class BolaoController
                     'quantidade_cotas' => $p->quantidade_cotas,
                     'valor_total' => (float) $p->valor_total,
                     'status_pagamento' => $p->status_pagamento,
+                    'txid' => $p->txid,
                     'pago_em' => $p->pago_em,
                 ];
             });
@@ -68,7 +69,7 @@ class BolaoController
         return response()->json([
             'dbMode' => 'mysql',
             'config' => [
-                'valorCota' => (float) env('VALOR_COTA', 50),
+                'valorCota' => (float) env('VALOR_COTA', 30),
                 'maxParticipantes' => (int) env('MAX_PARTICIPANTES_GRUPO', 100),
                 'whatsappLink' => env('WHATSAPP_LINK', 'https://chat.whatsapp.com/CWW35vzECWV1gePTN0LTNm'),
                 'pixProvider' => env('PIX_PROVIDER', 'sandbox'),
@@ -93,6 +94,7 @@ class BolaoController
         $phoneDigits = preg_replace('/\D/', '', (string) $request->input('whatsapp', ''));
         $cpfParcial = trim((string) $request->input('cpfParcial', ''));
         $cotas = max(1, min(10, (int) $request->input('quantidadeCotas', 1)));
+        $grupoId = $request->filled('grupoId') ? (int) $request->input('grupoId') : null;
 
         if (mb_strlen($nome) < 2) {
             return response()->json(['error' => 'Informe seu nome completo ou apelido.'], 400);
@@ -104,13 +106,21 @@ class BolaoController
             return response()->json(['error' => 'É necessário aceitar as regras e ciência tributária do bolão.'], 400);
         }
 
-        $result = DB::transaction(function () use ($nome, $phoneDigits, $cpfParcial, $cotas) {
-            $grupo = DB::table('grupos')
-                ->where('status', 'ABERTO')
-                ->whereColumn('participantes_ativos', '<', 'max_participantes')
-                ->orderBy('numero_grupo')
-                ->lockForUpdate()
-                ->first();
+        $result = DB::transaction(function () use ($nome, $phoneDigits, $cpfParcial, $cotas, $grupoId) {
+            if ($grupoId) {
+                $grupo = DB::table('grupos')->where('id', $grupoId)->lockForUpdate()->first();
+                if (!$grupo) return ['error' => 'Grupo selecionado não encontrado.', 'statusCode' => 404];
+                if ($grupo->status !== 'ABERTO' || $grupo->participantes_ativos >= $grupo->max_participantes) {
+                    return ['error' => 'Este grupo já está lotado ou fechado. Escolha outro grupo aberto.', 'statusCode' => 400];
+                }
+            } else {
+                $grupo = DB::table('grupos')
+                    ->where('status', 'ABERTO')
+                    ->whereColumn('participantes_ativos', '<', 'max_participantes')
+                    ->orderBy('numero_grupo')
+                    ->lockForUpdate()
+                    ->first();
+            }
 
             if (!$grupo) {
                 DB::table('grupos')
@@ -123,7 +133,7 @@ class BolaoController
                     'numero_grupo' => $nextNum,
                     'nome' => 'Grupo ' . str_pad((string) $nextNum, 2, '0', STR_PAD_LEFT) . ' — Amigos do Robertinho',
                     'concurso' => 'Mega-Sena 2027',
-                    'valor_cota' => (float) env('VALOR_COTA', 50),
+                    'valor_cota' => (float) env('VALOR_COTA', 30),
                     'max_participantes' => (int) env('MAX_PARTICIPANTES_GRUPO', 100),
                     'participantes_ativos' => 0,
                     'status' => 'ABERTO',
@@ -183,7 +193,7 @@ class BolaoController
                         'numero_grupo' => $nextNum,
                         'nome' => 'Grupo ' . str_pad((string) $nextNum, 2, '0', STR_PAD_LEFT) . ' — Amigos do Robertinho',
                         'concurso' => 'Mega-Sena 2027',
-                        'valor_cota' => (float) env('VALOR_COTA', 50),
+                        'valor_cota' => (float) env('VALOR_COTA', 30),
                         'max_participantes' => (int) env('MAX_PARTICIPANTES_GRUPO', 100),
                         'participantes_ativos' => 0,
                         'status' => 'ABERTO',
@@ -210,6 +220,9 @@ class BolaoController
             ];
         });
 
+        if (!empty($result['error'])) {
+            return response()->json(['error' => $result['error']], $result['statusCode']);
+        }
         return response()->json($result, 201);
     }
 
@@ -260,8 +273,12 @@ class BolaoController
         return response()->json(['ok' => true, 'confirmados' => $confirmados]);
     }
 
-    public function simularPix(string $txid)
+    public function simularPix(Request $request, string $txid)
     {
+        $pin = $request->header('x-admin-pin') ?: $request->query('pin');
+        if (!$pin || $pin !== env('ADMIN_PIN', '667301')) {
+            return response()->json(['error' => 'PIN de administrador inválido.'], 401);
+        }
         if (env('PIX_PROVIDER', 'sandbox') !== 'sandbox') {
             return response()->json(['error' => 'Simulação desabilitada em produção.'], 403);
         }
@@ -308,14 +325,61 @@ class BolaoController
         });
     }
 
+    public function adminCreateGrupo(Request $request)
+    {
+        $pin = $request->header('x-admin-pin') ?: $request->query('pin');
+        if (!$pin || $pin !== env('ADMIN_PIN', '667301')) {
+            return response()->json(['error' => 'PIN de administrador inválido.'], 401);
+        }
+
+        $valor = (float) $request->input('valorCota', env('VALOR_COTA', 30));
+        if ($valor <= 0) $valor = (float) env('VALOR_COTA', 30);
+        $maxPart = (int) $request->input('maxParticipantes', env('MAX_PARTICIPANTES_GRUPO', 100));
+        if ($maxPart <= 0) $maxPart = 100;
+        $maxPart = min(100, $maxPart);
+
+        $grupo = DB::transaction(function () use ($request, $valor, $maxPart) {
+            $nextNum = ((int) DB::table('grupos')->lockForUpdate()->max('numero_grupo')) + 1;
+            $nomeInput = trim((string) $request->input('nome', ''));
+            $nomeFinal = $nomeInput !== '' ? mb_substr($nomeInput, 0, 120) : ('Grupo ' . str_pad((string) $nextNum, 2, '0', STR_PAD_LEFT) . ' — Amigos do Robertinho');
+
+            $id = DB::table('grupos')->insertGetId([
+                'numero_grupo' => $nextNum,
+                'nome' => $nomeFinal,
+                'concurso' => 'Mega-Sena 2027',
+                'valor_cota' => $valor,
+                'max_participantes' => $maxPart,
+                'participantes_ativos' => 0,
+                'status' => 'ABERTO',
+                'criado_em' => now(),
+            ]);
+
+            return ['id' => $id, 'numero_grupo' => $nextNum, 'nome' => $nomeFinal, 'valor_cota' => $valor, 'max_participantes' => $maxPart, 'status' => 'ABERTO'];
+        });
+
+        return response()->json(['ok' => true, 'grupo' => $grupo], 201);
+    }
+
     public function adminUpdateGrupo(Request $request, int $id)
     {
         $pin = $request->header('x-admin-pin') ?: $request->query('pin');
-        if (!$pin || $pin !== env('ADMIN_PIN', '2027')) {
+        if (!$pin || $pin !== env('ADMIN_PIN', '667301')) {
             return response()->json(['error' => 'PIN de administrador inválido.'], 401);
         }
 
         $update = [];
+        if ($request->filled('nome')) {
+            $update['nome'] = mb_substr(trim((string) $request->input('nome')), 0, 120);
+        }
+        if ($request->filled('concurso')) {
+            $update['concurso'] = mb_substr(trim((string) $request->input('concurso')), 0, 80);
+        }
+        if ($request->filled('valorCota') && (float) $request->input('valorCota') > 0) {
+            $update['valor_cota'] = (float) $request->input('valorCota');
+        }
+        if ($request->filled('maxParticipantes') && (int) $request->input('maxParticipantes') > 0) {
+            $update['max_participantes'] = min(100, (int) $request->input('maxParticipantes'));
+        }
         if ($request->filled('dezenas')) {
             $decoded = json_decode($request->input('dezenas'), true);
             if (!is_array($decoded)) return response()->json(['error' => 'Formato inválido de dezenas.'], 400);
@@ -338,10 +402,57 @@ class BolaoController
         return response()->json(['ok' => true, 'comprovanteUrl' => $comprovanteUrl]);
     }
 
+    public function adminDeleteParticipante(Request $request, int $id)
+    {
+        $pin = $request->header('x-admin-pin') ?: $request->query('pin');
+        if (!$pin || $pin !== env('ADMIN_PIN', '667301')) {
+            return response()->json(['error' => 'PIN de administrador inválido.'], 401);
+        }
+
+        $res = DB::transaction(function () use ($id) {
+            $part = DB::table('participantes as p')
+                ->join('grupos as g', 'g.id', '=', 'p.grupo_id')
+                ->select('p.*', 'g.max_participantes', 'g.status as grupo_status')
+                ->where('p.id', $id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$part) return ['error' => 'Participante não encontrado.', 'statusCode' => 404];
+            if ($part->status_pagamento !== 'PENDENTE') {
+                return ['error' => 'Somente cotas pendentes podem ser apagadas.', 'statusCode' => 400];
+            }
+
+            DB::table('pagamentos_pix')->where('participante_id', $id)->delete();
+            DB::table('participantes')->where('id', $id)->delete();
+
+            $ativos = DB::table('participantes')
+                ->where('grupo_id', $part->grupo_id)
+                ->whereIn('status_pagamento', ['PENDENTE', 'PAGO'])
+                ->count();
+
+            $novoStatus = ($part->grupo_status === 'LOTADO' && $ativos < $part->max_participantes)
+                ? 'ABERTO'
+                : $part->grupo_status;
+
+            DB::table('grupos')->where('id', $part->grupo_id)->update([
+                'participantes_ativos' => $ativos,
+                'status' => $novoStatus,
+                'fechado_em' => $novoStatus === 'ABERTO' ? null : DB::raw('fechado_em'),
+            ]);
+
+            return ['ok' => true, 'id' => $id, 'nome' => $part->nome, 'numeroCota' => $part->numero_cota];
+        });
+
+        if (empty($res['ok'])) {
+            return response()->json(['error' => $res['error']], $res['statusCode']);
+        }
+        return response()->json($res);
+    }
+
     public function adminDossie(Request $request, int $id)
     {
         $pin = $request->header('x-admin-pin') ?: $request->query('pin');
-        if (!$pin || $pin !== env('ADMIN_PIN', '2027')) {
+        if (!$pin || $pin !== env('ADMIN_PIN', '667301')) {
             return response()->json(['error' => 'PIN de administrador inválido.'], 401);
         }
 

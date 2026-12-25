@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bolao-robertinho-2027-v1';
+const CACHE_NAME = 'bolao-robertinho-2027-v7';
 const ASSETS = ['/', '/css/app.css', '/js/app.js', '/img/roberto.jpg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

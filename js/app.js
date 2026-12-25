@@ -17,7 +17,7 @@ function navegar(viewName) {
   if (navBtn) navBtn.classList.add('ativo');
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  if (viewName === 'grupos') carregarDashboard();
+  if (viewName === 'grupos' || viewName === 'admin') carregarDashboard();
 }
 
 async function carregarDashboard() {
@@ -42,11 +42,31 @@ function renderDashboard(data) {
     const pct = Math.min(100, Math.round((grupoAtual.participantes_ativos / grupoAtual.max_participantes) * 100));
     document.getElementById('hero-progresso-barra').style.width = `${pct}%`;
     document.getElementById('form-grupo-selo').textContent = `Grupo ${String(grupoAtual.numero_grupo).padStart(2, '0')}`;
-    document.getElementById('hero-cota-valor').textContent = `Cota ${formatBRL(config.valorCota)}`;
+    document.getElementById('hero-cota-valor').textContent = `Cota ${formatBRL(grupoAtual.valor_cota || config.valorCota)}`;
   }
 
   document.getElementById('stat-grupos').textContent = resumo.totalGrupos;
   document.getElementById('stat-pagos').textContent = resumo.totalParticipantesPagos;
+
+  const partGrupoSelect = document.getElementById('inp-grupo-id');
+  if (partGrupoSelect) {
+    const prevGrupo = partGrupoSelect.value;
+    const abertos = grupos.filter((g) => g.status === 'ABERTO' && g.participantes_ativos < g.max_participantes);
+    partGrupoSelect.innerHTML = abertos.length
+      ? abertos
+          .map(
+            (g) =>
+              `<option value="${g.id}">${escapeHtml(g.nome)} — ${g.participantes_ativos}/${g.max_participantes} vagas (${formatBRL(g.valor_cota)})</option>`
+          )
+          .join('')
+      : '<option value="">Nenhum grupo aberto no momento</option>';
+    if (prevGrupo && abertos.some((g) => String(g.id) === String(prevGrupo))) {
+      partGrupoSelect.value = prevGrupo;
+    } else if (grupoAtual) {
+      partGrupoSelect.value = String(grupoAtual.id);
+    }
+    atualizarValoresCotaFormulario();
+  }
 
   const container = document.getElementById('grupos-container');
   container.innerHTML = '';
@@ -92,14 +112,24 @@ function renderDashboard(data) {
                     <div class="pequeno muted">${p.quantidade_cotas} cota(s) · ${escapeHtml(p.whatsapp_mascarado)}</div>
                   </div>
                 </div>
-                <span class="selo ${p.status_pagamento === 'PAGO' ? 'verde' : 'amarelo'}">
-                  ${p.status_pagamento === 'PAGO' ? '✅ Pago' : '⏳ Pendente'}
-                </span>
+                <div class="linha-flex">
+                  <span class="selo ${p.status_pagamento === 'PAGO' ? 'verde' : 'amarelo'}">
+                    ${p.status_pagamento === 'PAGO' ? '✅ Pago' : '⏳ Pendente'}
+                  </span>
+                  ${adminPin && p.status_pagamento === 'PENDENTE'
+                    ? `<button type="button" class="btn perigo peq" style="min-height:32px;padding:0 10px;" title="Apagar cota pendente" onclick="apagarCotaPendente(${p.id}, '${escapeHtml(p.nome)}')">🗑️</button>`
+                    : ''}
+                </div>
               </div>`
               )
               .join('')}
           </div>`
         : `<p class="pequeno muted">Nenhuma cota reservada neste grupo ainda. Seja o primeiro!</p>`;
+
+    const temVaga = g.status === 'ABERTO' && g.participantes_ativos < g.max_participantes;
+    const btnParticiparGrupo = temVaga
+      ? `<button type="button" class="btn lima bloco" onclick="escolherGrupoEParticipar(${g.id})">🎟️ Garantir cota neste grupo</button>`
+      : '';
 
     const card = document.createElement('div');
     card.className = 'card pilha';
@@ -110,13 +140,14 @@ function renderDashboard(data) {
       </div>
       <div class="pilha-p">
         <div class="linha-flex entre pequeno">
-          <span>${g.participantes_ativos} de ${g.max_participantes} usuários</span>
+          <span>${g.participantes_ativos} de ${g.max_participantes} usuários · Cota ${formatBRL(g.valor_cota)}</span>
           <span>${g.pagos_count} pagos</span>
         </div>
         <div class="progresso-wrap claro">
           <div class="progresso-barra roxo" style="width:${pct}%"></div>
         </div>
       </div>
+      ${btnParticiparGrupo}
       ${dezenasHtml}
       ${comprovanteHtml}
       <div class="pilha-p">
@@ -127,14 +158,34 @@ function renderDashboard(data) {
     container.appendChild(card);
   });
 
-  // Atualiza select do admin
+  // Atualiza select do admin e lista de Pix pendentes
   const admSelect = document.getElementById('adm-grupo-id');
   if (admSelect) {
     const prev = admSelect.value;
     admSelect.innerHTML = grupos
-      .map((g) => `<option value="${g.id}">Grupo ${String(g.numero_grupo).padStart(2, '0')} (${g.participantes_ativos}/${g.max_participantes} - ${g.status})</option>`)
+      .map((g) => `<option value="${g.id}">${escapeHtml(g.nome)} (${g.participantes_ativos}/${g.max_participantes} - ${g.status})</option>`)
       .join('');
     if (prev) admSelect.value = prev;
+    preencherCamposGrupoAdmin();
+  }
+
+  const admPixSelect = document.getElementById('adm-pix-pendente');
+  if (admPixSelect) {
+    const pendentes = [];
+    grupos.forEach((g) => {
+      g.participantes.forEach((p) => {
+        if (p.status_pagamento === 'PENDENTE') {
+          pendentes.push({
+            id: p.id,
+            txid: p.txid || '',
+            label: `G${String(g.numero_grupo).padStart(2, '0')} #${String(p.numero_cota).padStart(3, '0')} — ${p.nome} (${formatBRL(p.valor_total)})`
+          });
+        }
+      });
+    });
+    admPixSelect.innerHTML = pendentes.length
+      ? pendentes.map((item) => `<option value="${escapeHtml(item.txid)}" data-part-id="${item.id}">${escapeHtml(item.label)}</option>`).join('')
+      : '<option value="">Nenhum Pix pendente no momento</option>';
   }
 }
 
@@ -146,6 +197,59 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function escolherGrupoEParticipar(grupoId) {
+  const selectGrupo = document.getElementById('inp-grupo-id');
+  if (selectGrupo) {
+    selectGrupo.value = String(grupoId);
+    atualizarValoresCotaFormulario();
+  }
+  navegar('participar');
+}
+
+function atualizarValoresCotaFormulario() {
+  if (!dashboardData || !dashboardData.grupos) return;
+  const selectGrupo = document.getElementById('inp-grupo-id');
+  const selectCotas = document.getElementById('inp-cotas');
+  const selo = document.getElementById('form-grupo-selo');
+  const listaChips = document.getElementById('lista-grupos-abertos-escolha');
+  if (!selectGrupo || !selectCotas) return;
+
+  const abertos = dashboardData.grupos.filter(
+    (g) => g.status === 'ABERTO' && g.participantes_ativos < g.max_participantes
+  );
+  const grupo = abertos.find((g) => String(g.id) === String(selectGrupo.value)) || abertos[0] || dashboardData.grupoAtual;
+  if (!grupo) return;
+
+  if (listaChips) {
+    listaChips.innerHTML = abertos.length > 0
+      ? abertos
+          .map((g) => {
+            const ativo = String(g.id) === String(grupo.id);
+            return `<button type="button" class="btn peq bloco ${ativo ? 'lima' : 'sec'}" style="justify-content:space-between;" onclick="selecionarGrupoFormulario(${g.id})">
+              <span>${ativo ? '✅ ' : ''}${escapeHtml(g.nome)}</span>
+              <span>${g.participantes_ativos}/${g.max_participantes} · ${formatBRL(g.valor_cota)}</span>
+            </button>`;
+          })
+          .join('')
+      : '';
+  }
+
+  if (selo) selo.textContent = `Grupo ${String(grupo.numero_grupo).padStart(2, '0')}`;
+  const prevCotas = selectCotas.value || '1';
+  selectCotas.innerHTML = [1, 2, 3, 4, 5]
+    .map((n) => `<option value="${n}">${n} ${n === 1 ? 'cota' : 'cotas'} — ${formatBRL(grupo.valor_cota * n)}</option>`)
+    .join('');
+  selectCotas.value = prevCotas;
+}
+
+function selecionarGrupoFormulario(grupoId) {
+  const selectGrupo = document.getElementById('inp-grupo-id');
+  if (selectGrupo) {
+    selectGrupo.value = String(grupoId);
+    atualizarValoresCotaFormulario();
+  }
+}
+
 document.getElementById('form-participar').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = document.getElementById('btn-gerar-pix');
@@ -153,7 +257,9 @@ document.getElementById('form-participar').addEventListener('submit', async (e) 
   btn.textContent = 'Gerando Pix...';
 
   try {
+    const grupoSelect = document.getElementById('inp-grupo-id');
     const payload = {
+      grupoId: grupoSelect && grupoSelect.value ? Number(grupoSelect.value) : null,
       nome: document.getElementById('inp-nome').value,
       whatsapp: document.getElementById('inp-whatsapp').value,
       cpfParcial: document.getElementById('inp-cpf').value,
@@ -208,9 +314,6 @@ document.getElementById('form-participar').addEventListener('submit', async (e) 
     document.getElementById('pix-brcode').textContent = data.brCode;
     document.getElementById('pix-txid-label').textContent = data.txid;
 
-    const isSandbox = dashboardData?.config?.pixProvider === 'sandbox';
-    document.getElementById('btn-simular-pix').style.display = isSandbox ? 'inline-flex' : 'none';
-
     iniciarPollingPix(data.txid);
     carregarDashboard();
   } catch (err) {
@@ -241,22 +344,54 @@ function iniciarPollingPix(txid) {
 function mostrarPixConfirmado(statusData) {
   document.getElementById('pix-status-badge').className = 'selo verde';
   document.getElementById('pix-status-badge').textContent = '✅ Pago';
-  document.getElementById('btn-simular-pix').style.display = 'none';
   document.getElementById('pix-sucesso-box').style.display = 'flex';
   document.getElementById('pix-sucesso-msg').textContent =
     `${statusData.nome}, sua Cota #${String(statusData.numeroCota).padStart(3, '0')} no ${statusData.nomeGrupo} foi confirmada automaticamente!`;
   carregarDashboard();
 }
 
-async function simularPagamentoPix() {
-  if (!currentTxid) return;
-  const res = await fetch(`/api/pix/simular/${encodeURIComponent(currentTxid)}`, { method: 'POST' });
+async function simularPagamentoPixAdmin() {
+  const select = document.getElementById('adm-pix-pendente');
+  const txid = select ? select.value : '';
+  if (!txid) return alert('Nenhum Pix pendente selecionado.');
+
+  const res = await fetch(`/api/pix/simular/${encodeURIComponent(txid)}`, {
+    method: 'POST',
+    headers: { 'x-admin-pin': adminPin }
+  });
   const data = await res.json();
   if (res.ok && data.ok) {
-    if (pixPollTimer) clearInterval(pixPollTimer);
-    mostrarPixConfirmado(data);
+    alert(`Pix confirmado para ${data.nome} (Cota #${String(data.numeroCota).padStart(3, '0')})!`);
+    carregarDashboard();
   } else {
-    alert(data.error || 'Erro ao simular Pix.');
+    if (res.status === 401) sairAdmin();
+    alert(data.error || 'Erro ao confirmar Pix.');
+  }
+}
+
+async function apagarCotaPendenteAdmin() {
+  const select = document.getElementById('adm-pix-pendente');
+  const opt = select && select.options[select.selectedIndex];
+  const partId = opt ? opt.getAttribute('data-part-id') : '';
+  if (!partId) return alert('Nenhuma cota pendente selecionada.');
+  await apagarCotaPendente(partId, opt.textContent);
+}
+
+async function apagarCotaPendente(partId, label) {
+  if (!adminPin) return alert('Faça login na área Admin para apagar cotas.');
+  if (!confirm(`Deseja realmente apagar a cota pendente "${label}"?`)) return;
+
+  const res = await fetch(`/api/admin/participante/${encodeURIComponent(partId)}`, {
+    method: 'DELETE',
+    headers: { 'x-admin-pin': adminPin }
+  });
+  const data = await res.json();
+  if (res.ok && data.ok) {
+    alert(`Cota #${String(data.numeroCota).padStart(3, '0')} (${data.nome}) apagada!`);
+    carregarDashboard();
+  } else {
+    if (res.status === 401) sairAdmin();
+    alert(data.error || 'Erro ao apagar cota.');
   }
 }
 
@@ -305,6 +440,7 @@ function entrarAdmin() {
   adminPin = val;
   sessionStorage.setItem('bolao_admin_pin', adminPin);
   atualizarEstadoAdmin();
+  carregarDashboard();
 }
 
 function sairAdmin() {
@@ -313,14 +449,67 @@ function sairAdmin() {
   atualizarEstadoAdmin();
 }
 
+function preencherCamposGrupoAdmin() {
+  if (!dashboardData || !dashboardData.grupos) return;
+  const id = Number(document.getElementById('adm-grupo-id').value);
+  const g = dashboardData.grupos.find((item) => item.id === id);
+  if (!g) return;
+  const nomeInput = document.getElementById('adm-grupo-nome');
+  const concursoInput = document.getElementById('adm-grupo-concurso');
+  const valorInput = document.getElementById('adm-grupo-valor');
+  const maxInput = document.getElementById('adm-grupo-max');
+  const statusSelect = document.getElementById('adm-status');
+  const dezenasInput = document.getElementById('adm-dezenas');
+  if (nomeInput) nomeInput.value = g.nome || '';
+  if (concursoInput) concursoInput.value = g.concurso || '';
+  if (valorInput) valorInput.value = g.valor_cota || 30;
+  if (maxInput) maxInput.value = g.max_participantes || 100;
+  if (statusSelect) statusSelect.value = g.status || 'ABERTO';
+  if (dezenasInput && Array.isArray(g.dezenas)) {
+    dezenasInput.value = g.dezenas.map((j) => j.join(' ')).join('\n');
+  }
+}
+
+document.getElementById('form-admin-novo-grupo').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nome = document.getElementById('adm-novo-grupo-nome').value.trim();
+  const valorCota = Number(document.getElementById('adm-novo-grupo-valor').value || 30);
+  const maxParticipantes = Number(document.getElementById('adm-novo-grupo-max').value || 100);
+
+  const res = await fetch('/api/admin/grupos', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-pin': adminPin
+    },
+    body: JSON.stringify({ nome, valorCota, maxParticipantes })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    if (res.status === 401) sairAdmin();
+    return alert(data.error || 'Erro ao criar grupo.');
+  }
+  document.getElementById('form-admin-novo-grupo').reset();
+  alert(`Grupo "${data.grupo.nome}" criado com sucesso!`);
+  carregarDashboard();
+});
+
 document.getElementById('form-admin-grupo').addEventListener('submit', async (e) => {
   e.preventDefault();
   const grupoId = document.getElementById('adm-grupo-id').value;
+  const nome = document.getElementById('adm-grupo-nome').value.trim();
+  const concurso = document.getElementById('adm-grupo-concurso').value.trim();
+  const valorCota = document.getElementById('adm-grupo-valor').value;
+  const maxParticipantes = document.getElementById('adm-grupo-max').value;
   const status = document.getElementById('adm-status').value;
   const dezenasRaw = document.getElementById('adm-dezenas').value.trim();
   const fileInput = document.getElementById('adm-comprovante');
 
   const formData = new FormData();
+  if (nome) formData.append('nome', nome);
+  if (concurso) formData.append('concurso', concurso);
+  if (valorCota) formData.append('valorCota', valorCota);
+  if (maxParticipantes) formData.append('maxParticipantes', maxParticipantes);
   formData.append('status', status);
 
   if (dezenasRaw) {

@@ -13,13 +13,15 @@ const {
   confirmPixPayment,
   getPixStatus,
   updateGroupAdmin,
-  getDossier
+  createGroupAdmin,
+  getDossier,
+  deletePendingParticipant
 } = require('./src/db');
 const { generatePixQrDataUrl } = require('./src/pix');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const ADMIN_PIN = process.env.ADMIN_PIN || '2027';
+const ADMIN_PIN = process.env.ADMIN_PIN || '667301';
 
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
@@ -81,7 +83,7 @@ app.get('/api/dashboard', async (req, res) => {
 
 app.post('/api/participar', async (req, res) => {
   try {
-    const { nome, whatsapp, cpfParcial, quantidadeCotas, termoAceito } = req.body || {};
+    const { nome, whatsapp, cpfParcial, quantidadeCotas, termoAceito, grupoId } = req.body || {};
 
     if (!nome || String(nome).trim().length < 2) {
       return res.status(400).json({ error: 'Informe seu nome completo ou apelido.' });
@@ -98,7 +100,8 @@ app.post('/api/participar', async (req, res) => {
       nome: String(nome).trim().slice(0, 120),
       whatsapp: phoneDigits.slice(0, 20),
       cpfParcial: cpfParcial ? String(cpfParcial).trim().slice(0, 20) : null,
-      quantidadeCotas: Number(quantidadeCotas || 1)
+      quantidadeCotas: Number(quantidadeCotas || 1),
+      grupoId: grupoId ? Number(grupoId) : null
     });
 
     const qrCodeDataUrl = await generatePixQrDataUrl(reserva.brCode);
@@ -108,6 +111,9 @@ app.post('/api/participar', async (req, res) => {
       qrCodeDataUrl
     });
   } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
     console.error('Erro em /api/participar:', err);
     res.status(500).json({ error: 'Não foi possível reservar sua cota. Tente novamente.' });
   }
@@ -165,7 +171,7 @@ app.post('/api/pix/webhook', async (req, res) => {
 /**
  * Endpoint de simulação para testes em ambiente sandbox.
  */
-app.post('/api/pix/simular/:txid', async (req, res) => {
+app.post('/api/pix/simular/:txid', requireAdmin, async (req, res) => {
   if ((process.env.PIX_PROVIDER || 'sandbox') !== 'sandbox') {
     return res.status(403).json({ error: 'Simulação desabilitada em produção.' });
   }
@@ -181,9 +187,24 @@ app.post('/api/pix/simular/:txid', async (req, res) => {
   }
 });
 
+app.post('/api/admin/grupos', requireAdmin, async (req, res) => {
+  try {
+    const { nome, valorCota, maxParticipantes } = req.body || {};
+    const grupo = await createGroupAdmin({ nome, valorCota, maxParticipantes });
+    res.status(201).json({ ok: true, grupo });
+  } catch (err) {
+    console.error('Erro em POST /api/admin/grupos:', err);
+    res.status(500).json({ error: 'Erro ao criar grupo.' });
+  }
+});
+
 app.post('/api/admin/grupo/:id', requireAdmin, upload.single('comprovante'), async (req, res) => {
   try {
     const grupoId = req.params.id;
+    const nome = req.body.nome !== undefined ? req.body.nome : undefined;
+    const concurso = req.body.concurso !== undefined ? req.body.concurso : undefined;
+    const valorCota = req.body.valorCota !== undefined ? req.body.valorCota : undefined;
+    const maxParticipantes = req.body.maxParticipantes !== undefined ? req.body.maxParticipantes : undefined;
     let dezenas;
     if (req.body.dezenas) {
       try {
@@ -195,7 +216,7 @@ app.post('/api/admin/grupo/:id', requireAdmin, upload.single('comprovante'), asy
     const comprovanteUrl = req.file ? `/uploads/${req.file.filename}` : undefined;
     const status = req.body.status || undefined;
 
-    const updated = await updateGroupAdmin(grupoId, { dezenas, comprovanteUrl, status });
+    const updated = await updateGroupAdmin(grupoId, { nome, concurso, valorCota, maxParticipantes, dezenas, comprovanteUrl, status });
     if (!updated) {
       return res.status(404).json({ error: 'Grupo não encontrado.' });
     }
@@ -203,6 +224,19 @@ app.post('/api/admin/grupo/:id', requireAdmin, upload.single('comprovante'), asy
   } catch (err) {
     console.error('Erro em /api/admin/grupo:', err);
     res.status(500).json({ error: err.message || 'Erro ao atualizar grupo.' });
+  }
+});
+
+app.delete('/api/admin/participante/:id', requireAdmin, async (req, res) => {
+  try {
+    const result = await deletePendingParticipant(req.params.id);
+    if (!result.ok) {
+      return res.status(result.statusCode || 400).json({ error: result.error });
+    }
+    res.json(result);
+  } catch (err) {
+    console.error('Erro em DELETE /api/admin/participante:', err);
+    res.status(500).json({ error: 'Erro ao apagar cota pendente.' });
   }
 });
 
