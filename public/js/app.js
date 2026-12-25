@@ -184,6 +184,11 @@ document.getElementById('form-participar').addEventListener('submit', async (e) 
       `Cota #${String(data.numeroCota).padStart(3, '0')} reservada no ${data.nomeGrupo} (${data.quantidadeCotas} cota(s)).`;
     document.getElementById('pix-qr-img').src = data.qrCodeDataUrl;
     document.getElementById('pix-valor-destaque').textContent = formatBRL(data.valorTotal);
+    if (dashboardData?.config) {
+      const c = dashboardData.config;
+      document.getElementById('pix-favorecido-info').innerHTML =
+        `<strong>${escapeHtml(c.pixNome)}</strong> · ${escapeHtml(c.pixBanco)}<br>Chave Pix: <strong>${escapeHtml(c.pixChaveExibicao)}</strong> · CPF: ${escapeHtml(c.pixCpfOrganizador)}`;
+    }
     document.getElementById('pix-brcode').textContent = data.brCode;
     document.getElementById('pix-txid-label').textContent = data.txid;
 

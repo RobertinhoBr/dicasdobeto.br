@@ -20,9 +20,12 @@ function getConfig() {
   return {
     valorCota: Number(process.env.VALOR_COTA || 50),
     maxParticipantes: Number(process.env.MAX_PARTICIPANTES_GRUPO || 100),
-    pixChave: process.env.PIX_CHAVE || 'robertinho@bolao2027.com.br',
-    pixNome: process.env.PIX_NOME_RECEBEDOR || 'ROBERTO AMIGOS BOLAO',
-    pixCidade: process.env.PIX_CIDADE || 'SAO PAULO',
+    pixChave: process.env.PIX_CHAVE || '+5521984445936',
+    pixChaveExibicao: process.env.PIX_CHAVE_EXIBICAO || '(21) 98444-5936',
+    pixNome: process.env.PIX_NOME_RECEBEDOR || 'JOAO ROBERTO CARDOSO',
+    pixBanco: process.env.PIX_BANCO || 'Banco C6',
+    pixCpfOrganizador: process.env.PIX_CPF_ORGANIZADOR || '247.538.978-85',
+    pixCidade: process.env.PIX_CIDADE || 'RIO DE JANEIRO',
     pixProvider: process.env.PIX_PROVIDER || 'sandbox',
     whatsappLink: process.env.WHATSAPP_LINK || 'https://chat.whatsapp.com/CWW35vzECWV1gePTN0LTNm'
   };
@@ -238,7 +241,11 @@ async function getDashboardData() {
         valorCota: cfg.valorCota,
         maxParticipantes: cfg.maxParticipantes,
         whatsappLink: cfg.whatsappLink,
-        pixProvider: cfg.pixProvider
+        pixProvider: cfg.pixProvider,
+        pixChaveExibicao: cfg.pixChaveExibicao,
+        pixNome: cfg.pixNome,
+        pixBanco: cfg.pixBanco,
+        pixCpfOrganizador: cfg.pixCpfOrganizador
       },
       resumo: {
         totalGrupos: gruposFormatados.length,
@@ -303,7 +310,11 @@ async function getDashboardData() {
         valorCota: cfg.valorCota,
         maxParticipantes: cfg.maxParticipantes,
         whatsappLink: cfg.whatsappLink,
-        pixProvider: cfg.pixProvider
+        pixProvider: cfg.pixProvider,
+        pixChaveExibicao: cfg.pixChaveExibicao,
+        pixNome: cfg.pixNome,
+        pixBanco: cfg.pixBanco,
+        pixCpfOrganizador: cfg.pixCpfOrganizador
       },
       resumo: {
         totalGrupos: gruposFormatados.length,
