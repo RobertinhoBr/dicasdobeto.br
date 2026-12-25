@@ -1,0 +1,22 @@
+{
+  "name": "Bolão Mega Sena dos amigos do Robertinho 2027",
+  "short_name": "Bolão Robertinho 27",
+  "description": "Bolão da Mega-Sena 2027 entre amigos com grupos de até 100 cotas, Pix automático e transparência nas regras.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F2FB",
+  "theme_color": "#16141F",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/img/roberto.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/img/roberto.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

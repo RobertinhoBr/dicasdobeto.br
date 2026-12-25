@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bolão Mega Sena dos amigos do Robertinho 2027</title>
+  <meta name="description" content="Organização oficial do Bolão Mega-Sena 2027 dos amigos do Robertinho: grupos de até 100 cotas, Pix automático e transparência nas regras.">
+  <meta name="theme-color" content="#16141F">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/img/roberto.jpg" type="image/jpeg">
+  <link rel="apple-touch-icon" href="/img/roberto.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div class="casca">
+    <header class="topo">
+      <a class="marca" href="#inicio" onclick="navegar('inicio'); return false;">
+        <img class="logo" src="/img/roberto.jpg" alt="Robertinho">
+        <div class="marca-txt">
+          <span class="marca-nome">Bolão do Robertinho 2027</span>
+          <span class="marca-sub">Mega-Sena dos Amigos</span>
+        </div>
+      </a>
+      <span id="header-grupo-badge" class="selo roxo">Carregando...</span>
+    </header>
+
+    <!-- VIEW: INÍCIO -->
+    <section id="view-inicio" class="view ativa">
+      <div class="card escuro pilha">
+        <div class="linha-flex entre">
+          <span class="selo escuro">🍀 Mega-Sena 2027</span>
+          <span id="hero-cota-valor" class="selo lima">Cota R$ 50,00</span>
+        </div>
+        <h1>Bolão Mega Sena dos amigos do Robertinho 2027</h1>
+        <p class="muted">
+          Sem planilha e sem cobrança no grupo. Cada amigo escolhe sua cota, paga via Pix com validação automática e acompanha os comprovantes em tempo real.
+        </p>
+
+        <div class="pilha-p">
+          <div class="linha-flex entre pequeno">
+            <strong id="hero-grupo-nome">Grupo 01 — Amigos do Robertinho</strong>
+            <span id="hero-vagas-texto">0 / 100 vagas</span>
+          </div>
+          <div class="progresso-wrap">
+            <div id="hero-progresso-barra" class="progresso-barra" style="width: 0%"></div>
+          </div>
+          <span class="pequeno muted">Limite de 100 participantes por grupo. Ao atingir 100, o sistema abre o próximo grupo automaticamente.</span>
+        </div>
+
+        <div class="pilha-p">
+          <button class="btn lima bloco" onclick="navegar('participar')">
+            🎟️ Garantir minha cota agora
+          </button>
+          <a id="btn-whatsapp-hero" class="btn whatsapp bloco" href="https://chat.whatsapp.com/CWW35vzECWV1gePTN0LTNm" target="_blank" rel="noopener">
+            💬 Entrar no Grupo do WhatsApp
+          </a>
+        </div>
+      </div>
+
+      <div class="grade-2">
+        <div class="card pilha-p">
+          <span class="pequeno muted">Grupos ativos</span>
+          <h2 id="stat-grupos">1</h2>
+        </div>
+        <div class="card pilha-p">
+          <span class="pequeno muted">Cotas pagas</span>
+          <h2 id="stat-pagos">0</h2>
+        </div>
+      </div>
+
+      <div class="card pilha">
+        <h2>Como funciona</h2>
+        <ol class="passos">
+          <li class="passo-item">
+            <span class="passo-num">1</span>
+            <div>
+              <strong>Entre no grupo aberto</strong>
+              <p class="pequeno muted">Cada grupo comporta no máximo 100 amigos. Lotou? O próximo grupo abre na hora.</p>
+            </div>
+          </li>
+          <li class="passo-item">
+            <span class="passo-num">2</span>
+            <div>
+              <strong>Pague com Pix automático</strong>
+              <p class="pequeno muted">O app gera um QR Code com TXID exclusivo e confirma sua vaga automaticamente assim que o Pix cai.</p>
+            </div>
+          </li>
+          <li class="passo-item">
+            <span class="passo-num">3</span>
+            <div>
+              <strong>Transparência e comprovante</strong>
+              <p class="pequeno muted">As dezenas e a foto do bilhete oficial da Caixa ficam visíveis para todo o grupo.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="card alerta pilha-p">
+        <h3>⚠️ Atenção às regras e CPF único</h3>
+        <p class="pequeno">
+          Diferente do Bolão Oficial da Caixa, apostas registradas em <strong>um único CPF</strong> exigem atenção quanto a repasses, IRPF e eventual ITCMD.
+        </p>
+        <button class="btn sec peq" onclick="navegar('regras')">Ler explicação completa e simular divisão</button>
+      </div>
+    </section>
+
+    <!-- VIEW: GRUPOS -->
+    <section id="view-grupos" class="view">
+      <div class="linha-flex entre">
+        <h2>Grupos &amp; Participantes</h2>
+        <button class="btn sec peq" onclick="carregarDashboard()">↻ Atualizar</button>
+      </div>
+      <div id="grupos-container" class="pilha"></div>
+    </section>
+
+    <!-- VIEW: PARTICIPAR / PIX -->
+    <section id="view-participar" class="view">
+      <div id="participar-form-card" class="card pilha">
+        <div class="linha-flex entre">
+          <h2>Garantir cota no Bolão</h2>
+          <span id="form-grupo-selo" class="selo roxo">Grupo 01</span>
+        </div>
+        <p class="pequeno muted">
+          Preencha seus dados para gerar o Pix. Sua vaga é vinculada ao seu nome e TXID antes do sorteio (proteção fiscal do grupo).
+        </p>
+
+        <form id="form-participar" class="pilha">
+          <div class="campo">
+            <label for="inp-nome">Nome completo ou apelido *</label>
+            <input id="inp-nome" type="text" placeholder="Ex: João Silva" required minlength="2">
+          </div>
+
+          <div class="campo">
+            <label for="inp-whatsapp">WhatsApp (com DDD) *</label>
+            <input id="inp-whatsapp" type="tel" placeholder="(11) 99999-9999" required>
+          </div>
+
+          <div class="campo">
+            <label for="inp-cpf">CPF (opcional, recomendado para dossiê fiscal)</label>
+            <input id="inp-cpf" type="text" placeholder="000.000.000-00" maxlength="14">
+            <span class="ajuda">Usado apenas para comprovação prévia de participação caso haja prêmio.</span>
+          </div>
+
+          <div class="campo">
+            <label for="inp-cotas">Quantidade de cotas</label>
+            <select id="inp-cotas">
+              <option value="1">1 cota — R$ 50,00</option>
+              <option value="2">2 cotas — R$ 100,00</option>
+              <option value="3">3 cotas — R$ 150,00</option>
+              <option value="4">4 cotas — R$ 200,00</option>
+              <option value="5">5 cotas — R$ 250,00</option>
+            </select>
+          </div>
+
+          <label class="check">
+            <input id="inp-termo" type="checkbox" required>
+            <span>
+              Li e concordo com as <a href="#regras" onclick="navegar('regras'); return false;">Regras de Divisão e Tributação (CPF Único)</a>, ciente de que a aposta é registrada no CPF do organizador.
+            </span>
+          </label>
+
+          <button id="btn-gerar-pix" type="submit" class="btn lima bloco">
+            Gerar Pix Automático
+          </button>
+        </form>
+      </div>
+
+      <div id="pix-pagamento-card" class="card pilha" style="display: none;">
+        <div class="linha-flex entre">
+          <h2 id="pix-titulo">Pague com Pix</h2>
+          <span id="pix-status-badge" class="selo amarelo">⏳ Aguardando Pix</span>
+        </div>
+
+        <p id="pix-resumo-texto" class="pequeno muted"></p>
+
+        <div class="qr-box">
+          <img id="pix-qr-img" src="" alt="QR Code Pix">
+          <strong id="pix-valor-destaque" style="font-size: 1.25rem;">R$ 50,00</strong>
+          <div id="pix-brcode" class="brcode-box"></div>
+          <button id="btn-copiar-pix" type="button" class="btn bloco" onclick="copiarPix()">
+            📋 Copiar código Pix (Copia e Cola)
+          </button>
+        </div>
+
+        <div class="card destaque-roxo pilha-p">
+          <span class="pequeno"><strong>Validação automática ativa</strong></span>
+          <p class="pequeno muted">
+            Assim que você concluir o pagamento no banco, esta tela será atualizada automaticamente em segundos. TXID: <code id="pix-txid-label"></code>
+          </p>
+        </div>
+
+        <button id="btn-simular-pix" type="button" class="btn sec bloco" style="display: none;" onclick="simularPagamentoPix()">
+          ⚡ Simular Confirmação Pix (Modo Sandbox)
+        </button>
+
+        <div id="pix-sucesso-box" class="card sucesso pilha" style="display: none;">
+          <h3>✅ Pix Confirmado Automaticamente!</h3>
+          <p id="pix-sucesso-msg" class="pequeno"></p>
+          <a class="btn whatsapp bloco" href="https://chat.whatsapp.com/CWW35vzECWV1gePTN0LTNm" target="_blank" rel="noopener">
+            💬 Entrar no Grupo do WhatsApp agora
+          </a>
+          <button type="button" class="btn sec bloco" onclick="resetarFormularioPix()">
+            Voltar / Nova participação
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: REGRAS & IR -->
+    <section id="view-regras" class="view">
+      <div class="card pilha">
+        <h2>⚖️ Regras, Divisão e Tributação</h2>
+        <p class="pequeno muted">
+          Transparência total para evitar dúvidas antes e depois do sorteio da Mega-Sena 2027.
+        </p>
+
+        <div class="card destaque-roxo pilha-p">
+          <h3>1. Limite de 100 usuários por grupo</h3>
+          <p class="pequeno">
+            Cada grupo aceita no máximo <strong>100 participantes</strong>. Quando o participante nº 100 entra, o grupo é fechado como <strong>LOTADO</strong> e o sistema cria automaticamente um novo grupo (Grupo 02, Grupo 03...) para os próximos amigos.
+          </p>
+        </div>
+
+        <div class="card pilha-p">
+          <h3>2. Divisão proporcional dos valores</h3>
+          <p class="pequeno">
+            O prêmio líquido recebido pela Caixa é dividido igualmente pelo total de cotas válidas (pagas) do respectivo grupo premiado. Se um grupo tiver 100 cotas pagas e você tiver 2 cotas, sua parte é 2/100 (2%) do prêmio líquido daquele grupo.
+          </p>
+        </div>
+
+        <div class="card alerta pilha-p">
+          <h3>3. Atenção: Jogo em CPF Único vs. Bolão Oficial da Caixa</h3>
+          <p class="pequeno">
+            Diferentemente do <strong>Bolão Oficial da Caixa</strong> (em que cada participante recebe um recibo individual de cota e saca sua parte diretamente na agência com seu próprio CPF via DAPLOTO), os jogos deste bolão são registrados pelo organizador em <strong>um único CPF</strong>.
+          </p>
+          <ul class="pequeno" style="padding-left: 18px; margin: 6px 0; display: flex; flex-direction: column; gap: 6px;">
+            <li><strong>IR na Fonte (30%):</strong> Todo prêmio da Caixa já sofre retenção de 30% de Imposto de Renda antes da divulgação e do pagamento do valor líquido.</li>
+            <li><strong>Risco de ITCMD (até 8%):</strong> Quando o portador do bilhete único transfere o prêmio via Pix/TED para os amigos, o Fisco estadual pode interpretar o repasse sem comprovação prévia como <em>doação</em>, sujeita ao ITCMD estadual (alíquotas de até 8%, conforme o estado).</li>
+            <li><strong>Declaração no IRPF:</strong> O organizador declara o prêmio total recebido e informa os repasses; cada amigo deve declarar o valor recebido com justificativa de origem.</li>
+            <li><strong>Tarifas bancárias:</strong> Transferências de alto valor podem exigir TED/Pix agendado ou validação bancária.</li>
+          </ul>
+          <p class="pequeno">
+            <strong>Como o App protege você:</strong> Ao registrar sua entrada antes do sorteio com data/hora, TXID do Pix e foto do bilhete oficial, o grupo gera um <strong>Dossiê Comprobatório</strong> prévio, demonstrando obrigação anterior e afastando a caracterização de doação.
+          </p>
+        </div>
+      </div>
+
+      <!-- Simulador de Divisão -->
+      <div class="card pilha">
+        <h3>🧮 Simulador de Divisão de Prêmio</h3>
+        <div class="campo">
+          <label for="sim-premio">Prêmio líquido estimado (R$)</label>
+          <input id="sim-premio" type="number" value="500000000" step="1000000" oninput="calcularSimulador()">
+        </div>
+        <div class="grade-2">
+          <div class="campo">
+            <label for="sim-cotas-grupo">Total de cotas no grupo</label>
+            <input id="sim-cotas-grupo" type="number" value="100" min="1" max="1000" oninput="calcularSimulador()">
+          </div>
+          <div class="campo">
+            <label for="sim-minhas-cotas">Suas cotas</label>
+            <input id="sim-minhas-cotas" type="number" value="1" min="1" max="20" oninput="calcularSimulador()">
+          </div>
+        </div>
+        <div class="card destaque-roxo pilha-p">
+          <span class="pequeno muted">Sua parte estimada (líquida da Caixa):</span>
+          <h2 id="sim-resultado">R$ 5.000.000,00</h2>
+          <span id="sim-itcmd-aviso" class="pequeno muted">Reserva cautelar sugerida caso haja custo operacional/cartório/TED.</span>
+        </div>
+      </div>
+
+      <details class="faq">
+        <summary>Onde entro em contato com a galera do bolão?</summary>
+        <p>Acesse o grupo oficial no WhatsApp: <a href="https://chat.whatsapp.com/CWW35vzECWV1gePTN0LTNm" target="_blank" rel="noopener">Entrar no grupo do WhatsApp</a>.</p>
+      </details>
+    </section>
+
+    <!-- VIEW: ADMIN -->
+    <section id="view-admin" class="view">
+      <div id="admin-login-card" class="card pilha">
+        <h2>🔐 Área do Robertinho (Admin)</h2>
+        <p class="pequeno muted">Digite o PIN de administrador para publicar jogos, enviar foto do bilhete da Caixa e baixar o dossiê fiscal.</p>
+        <div class="campo">
+          <label for="inp-admin-pin">PIN do Organizador</label>
+          <input id="inp-admin-pin" type="password" placeholder="PIN (padrão: 2027)">
+        </div>
+        <button class="btn bloco" onclick="entrarAdmin()">Entrar no Painel</button>
+      </div>
+
+      <div id="admin-painel-card" class="card pilha" style="display: none;">
+        <div class="linha-flex entre">
+          <h2>Painel do Organizador</h2>
+          <button class="btn sec peq" onclick="sairAdmin()">Sair</button>
+        </div>
+
+        <form id="form-admin-grupo" class="pilha">
+          <div class="campo">
+            <label for="adm-grupo-id">Selecionar Grupo</label>
+            <select id="adm-grupo-id"></select>
+          </div>
+
+          <div class="campo">
+            <label for="adm-status">Status do Grupo</label>
+            <select id="adm-status">
+              <option value="ABERTO">ABERTO</option>
+              <option value="LOTADO">LOTADO</option>
+              <option value="APOSTADO">APOSTADO (Bilhete registrado)</option>
+              <option value="FINALIZADO">FINALIZADO</option>
+            </select>
+          </div>
+
+          <div class="campo">
+            <label for="adm-dezenas">Jogos registrados (um jogo por linha, ex: 04 12 23 37 49 58)</label>
+            <textarea id="adm-dezenas" rows="4" placeholder="04 12 23 37 49 58&#10;07 15 28 33 44 60"></textarea>
+          </div>
+
+          <div class="campo">
+            <label for="adm-comprovante">Foto do bilhete oficial da Caixa (opcional)</label>
+            <input id="adm-comprovante" type="file" accept="image/*,.pdf">
+          </div>
+
+          <button type="submit" class="btn lima bloco">💾 Salvar Grupo &amp; Comprovante</button>
+        </form>
+
+        <button type="button" class="btn sec bloco" onclick="baixarDossieCsv()">
+          📄 Baixar Dossiê Tributário (CSV)
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Navegação Inferior Mobile -->
+  <nav class="nav-inferior" aria-label="Menu principal">
+    <div class="nav-inferior-inner">
+      <button class="nav-btn ativo" data-view="inicio" onclick="navegar('inicio')">
+        <span class="nav-ic">🏠</span>
+        <span>Início</span>
+      </button>
+      <button class="nav-btn" data-view="grupos" onclick="navegar('grupos')">
+        <span class="nav-ic">👥</span>
+        <span>Grupos</span>
+      </button>
+      <button class="nav-btn" data-view="participar" onclick="navegar('participar')">
+        <span class="nav-ic">💸</span>
+        <span>Pix / Cota</span>
+      </button>
+      <button class="nav-btn" data-view="regras" onclick="navegar('regras')">
+        <span class="nav-ic">⚖️</span>
+        <span>Regras/IR</span>
+      </button>
+      <button class="nav-btn" data-view="admin" onclick="navegar('admin')">
+        <span class="nav-ic">⚙️</span>
+        <span>Admin</span>
+      </button>
+    </div>
+  </nav>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
