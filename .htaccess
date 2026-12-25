@@ -1,23 +1,24 @@
+Options +SymLinksIfOwnerMatch -Indexes
+DirectoryIndex index.php
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Garante que arquivos de configuração sensíveis nunca sejam expostos
-    RewriteRule ^(\.env|\.git|database/|src/|app/|config/|routes/|scripts/|tests/) - [F,L]
+    # Protege arquivos ocultos (.env, .git, etc.)
+    RewriteRule ^\.(env|git) - [F,L]
 
     # Rotas da API -> api/index.php
     RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
 
-    # Se o arquivo existir na raiz, serve normalmente
-    RewriteCond %{REQUEST_FILENAME} -f
+    # Se o arquivo ou diretório existir na raiz, serve normalmente
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
 
-    # Se o arquivo existir dentro de public/, serve de lá
-    RewriteCond %{DOCUMENT_ROOT}/public%{REQUEST_URI} -f
+    # Tenta servir arquivos estáticos da pasta public/ (css, js, img, uploads, manifest, sw)
+    RewriteCond %{REQUEST_URI} ^/(css|js|img|uploads|manifest\.webmanifest|sw\.js)
     RewriteRule ^(.*)$ public/$1 [L]
 
-    # Caso contrário, entrega o app mobile (SPA)
-    RewriteRule ^ public/index.html [L]
+    # Demais rotas vão para index.php (SPA)
+    RewriteRule ^ index.php [L]
 </IfModule>
-
-DirectoryIndex index.php public/index.html
-Options -Indexes
