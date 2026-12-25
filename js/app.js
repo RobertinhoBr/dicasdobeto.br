@@ -166,7 +166,14 @@ document.getElementById('form-participar').addEventListener('submit', async (e) 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    const data = await res.json();
+    const text = await res.text();
+    let data = {};
+    try {
+      data = JSON.parse(text);
+    } catch {
+      alert(`Erro HTTP ${res.status} no servidor (/api/participar). Verifique se a pasta api/ e o .htaccess foram enviados para o servidor.`);
+      return;
+    }
 
     if (!res.ok) {
       alert(data.error || 'Erro ao gerar Pix.');
