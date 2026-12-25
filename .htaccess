@@ -1,24 +1,20 @@
 Options +SymLinksIfOwnerMatch -Indexes
-DirectoryIndex index.php
+DirectoryIndex index.html index.php
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Protege arquivos ocultos (.env, .git, etc.)
+    # Protege arquivos ocultos (.env, .git)
     RewriteRule ^\.(env|git) - [F,L]
 
     # Rotas da API -> api/index.php
     RewriteRule ^api(/.*)?$ api/index.php [QSA,L]
 
-    # Se o arquivo ou diretório existir na raiz, serve normalmente
+    # Se o arquivo ou diretório existir na raiz, serve diretamente
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
 
-    # Tenta servir arquivos estáticos da pasta public/ (css, js, img, uploads, manifest, sw)
-    RewriteCond %{REQUEST_URI} ^/(css|js|img|uploads|manifest\.webmanifest|sw\.js)
-    RewriteRule ^(.*)$ public/$1 [L]
-
-    # Demais rotas vão para index.php (SPA)
-    RewriteRule ^ index.php [L]
+    # Demais rotas vão para index.html (SPA)
+    RewriteRule ^ index.html [L]
 </IfModule>

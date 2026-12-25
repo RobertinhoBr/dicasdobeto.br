@@ -46,9 +46,9 @@ function main() {
     'database/schema.sql',
     'src/db.js',
     'src/pix.js',
-    'public/index.html',
-    'public/css/app.css',
-    'public/js/app.js'
+    'index.html',
+    'css/app.css',
+    'js/app.js'
   ];
   for (const rel of required) {
     if (!fs.existsSync(path.join(ROOT, rel))) {
@@ -70,6 +70,9 @@ function main() {
   const itemsToCopy = [
     '.htaccess',
     'index.php',
+    'index.html',
+    'manifest.webmanifest',
+    'sw.js',
     'composer.json',
     'server.js',
     'package.json',
@@ -81,7 +84,10 @@ function main() {
     'routes',
     'database',
     'src',
-    'public'
+    'css',
+    'js',
+    'img',
+    'uploads'
   ];
   for (const item of itemsToCopy) {
     copyRecursive(path.join(ROOT, item), path.join(DIST, item));

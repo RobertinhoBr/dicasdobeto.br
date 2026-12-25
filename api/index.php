@@ -530,7 +530,7 @@ try {
 
         $comprovanteUrl = null;
         if (!empty($_FILES['comprovante']) && $_FILES['comprovante']['error'] === UPLOAD_ERR_OK) {
-            $uploadsDir = __DIR__ . '/../public/uploads';
+            $uploadsDir = __DIR__ . '/../uploads';
             if (!is_dir($uploadsDir)) mkdir($uploadsDir, 0755, true);
             $ext = strtolower(pathinfo($_FILES['comprovante']['name'], PATHINFO_EXTENSION) ?: 'jpg');
             if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], true)) {
