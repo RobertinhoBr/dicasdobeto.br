@@ -1,0 +1,20 @@
+{
+    "name": "robertinhobr/bolao-mega-sena-2027",
+    "type": "project",
+    "description": "Bolão Mega Sena dos amigos do Robertinho 2027 - Laravel / PHP + MySQL + JavaScript",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "laravel/framework": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump"
+        ]
+    }
+}

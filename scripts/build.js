@@ -68,11 +68,17 @@ function main() {
   fs.mkdirSync(DIST, { recursive: true });
 
   const itemsToCopy = [
+    '.htaccess',
+    'index.php',
+    'composer.json',
     'server.js',
     'package.json',
     'package-lock.json',
     '.env.example',
     'README.md',
+    'api',
+    'app',
+    'routes',
     'database',
     'src',
     'public'

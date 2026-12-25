@@ -182,7 +182,16 @@ document.getElementById('form-participar').addEventListener('submit', async (e) 
 
     document.getElementById('pix-resumo-texto').textContent =
       `Cota #${String(data.numeroCota).padStart(3, '0')} reservada no ${data.nomeGrupo} (${data.quantidadeCotas} cota(s)).`;
-    document.getElementById('pix-qr-img').src = data.qrCodeDataUrl;
+    const qrImg = document.getElementById('pix-qr-img');
+    if (data.qrCodeDataUrl) {
+      qrImg.src = data.qrCodeDataUrl;
+    } else if (window.QRCode && typeof window.QRCode.toDataURL === 'function') {
+      qrImg.src = await window.QRCode.toDataURL(data.brCode, {
+        width: 320,
+        margin: 2,
+        color: { dark: '#16141F', light: '#FFFFFF' }
+      });
+    }
     document.getElementById('pix-valor-destaque').textContent = formatBRL(data.valorTotal);
     if (dashboardData?.config) {
       const c = dashboardData.config;
